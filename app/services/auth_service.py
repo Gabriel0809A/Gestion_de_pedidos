@@ -226,7 +226,7 @@ class AuthService:
         return sesion
 
     # ------------------------------------------------------------------
-    # Gestión administrativa de usuarios (solo ADMIN_CAJERO)
+    # Gestión administrativa de usuarios (solo ADMIN)
     # ------------------------------------------------------------------
 
     def listar_usuarios(
@@ -236,9 +236,9 @@ class AuthService:
         solo_activos: bool | None = None,
         busqueda: str | None = None,
     ) -> list[Usuario]:
-        """Lista usuarios del sistema (solo ADMIN_CAJERO)."""
+        """Lista usuarios del sistema (solo ADMIN)."""
         self.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="usuarios",
             accion="LISTAR_USUARIOS",
         )
@@ -261,7 +261,7 @@ class AuthService:
     ) -> Usuario:
         """Crea un usuario nuevo validando nombres/apellidos y hash PBKDF2."""
         sesion = self.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="usuarios",
             accion="CREAR_USUARIO",
         )
@@ -311,15 +311,15 @@ class AuthService:
     ) -> Usuario:
         """Actualiza nombres, apellidos y rol de un usuario."""
         sesion = self.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="usuarios",
             accion="ACTUALIZAR_USUARIO",
         )
         nombres_ok = _validar_texto_obligatorio(nombres, "nombres")
         apellidos_ok = _validar_texto_obligatorio(apellidos, "apellidos")
-        if usuario_id == sesion.usuario_id and rol != RolUsuario.ADMIN_CAJERO:
+        if usuario_id == sesion.usuario_id and rol != RolUsuario.ADMIN:
             raise ErrorValidacion(
-                "No puede quitarse a sí mismo el rol de Administrador/Cajero."
+                "No puede quitarse a sí mismo el rol de Administrador."
             )
 
         with traducir_errores_datos():
@@ -352,9 +352,9 @@ class AuthService:
         return actualizado
 
     def cambiar_password(self, usuario_id: str, nueva_password: str) -> None:
-        """Restablece la contraseña de un usuario (solo ADMIN_CAJERO)."""
+        """Restablece la contraseña de un usuario (solo ADMIN)."""
         sesion = self.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="usuarios",
             accion="CAMBIAR_PASSWORD",
         )
@@ -385,7 +385,7 @@ class AuthService:
     ) -> Usuario:
         """Aplica borrado lógico (`activo = False`) o reactivación de un usuario."""
         sesion = self.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="usuarios",
             accion="CAMBIAR_ACTIVO_USUARIO",
         )

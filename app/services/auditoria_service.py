@@ -73,13 +73,14 @@ class AuditoriaService:
         entidad_id: str | None = None,
         usuario_id: str | None = None,
         accion: str | None = None,
+        solo_operativa: bool = True,
         desde_iso: str | None = None,
         hasta_iso: str | None = None,
         limite: int = 200,
     ) -> list[EventoAuditoria]:
-        """Consulta el historial de auditoría (restringido a ADMIN_CAJERO)."""
+        """Consulta el historial de auditoría (restringido exclusivamente a ADMIN)."""
         auth_service.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="auditoria_eventos",
             accion="CONSULTAR_AUDITORIA",
         )
@@ -89,6 +90,7 @@ class AuditoriaService:
                 entidad_id=entidad_id,
                 usuario_id=usuario_id,
                 accion=accion,
+                solo_operativa=solo_operativa,
                 desde_iso=desde_iso,
                 hasta_iso=hasta_iso,
                 limite=limite,

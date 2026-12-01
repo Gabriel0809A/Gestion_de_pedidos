@@ -16,7 +16,7 @@ from app.ui.theme import ESPACIADO, PALETA, obtener_etiqueta_estado
 
 
 class CocinaView(ttk.Frame):
-    """Tablero operativo de comandas activas con filtros y avance en un clic."""
+    """Tablero operativo de platos solicitados con filtros y avance en un clic."""
 
     def __init__(
         self,
@@ -43,8 +43,8 @@ class CocinaView(ttk.Frame):
 
         header = SectionHeader(
             self,
-            titulo="Monitor de Cocina (Comandas)",
-            subtitulo="Gestione la preparación de platos en orden de llegada",
+            titulo="Monitor de Cocina",
+            subtitulo="Gestione la preparación de platos solicitados en orden de llegada",
         )
         header.grid(row=0, column=0, sticky="ew", pady=(0, ESPACIADO["md"]))
 
@@ -98,7 +98,7 @@ class CocinaView(ttk.Frame):
         combo.pack(side="left")
         combo.bind("<<ComboboxSelected>>", lambda _e: self.refrescar())
 
-        if self._sesion.rol in (RolUsuario.COCINA, RolUsuario.ADMIN_CAJERO):
+        if self._sesion.rol in (RolUsuario.COCINA, RolUsuario.ADMIN):
             ttk.Button(
                 barra,
                 text="Marcar LISTO",
@@ -113,7 +113,7 @@ class CocinaView(ttk.Frame):
                 command=lambda: self._avanzar_item(EstadoItemPedido.EN_PREPARACION),
             ).pack(side="right", padx=(0, ESPACIADO["sm"]))
 
-        # Tabla de comandas
+        # Tabla de platos solicitados
         card = CardFrame(self)
         card.grid(row=3, column=0, sticky="nsew")
         card.body.columnconfigure(0, weight=1)
@@ -195,7 +195,7 @@ class CocinaView(ttk.Frame):
     def _avanzar_item(self, nuevo_estado: EstadoItemPedido) -> None:
         detalle_id = self._tabla.obtener_id_seleccionado()
         if detalle_id is None:
-            mostrar_advertencia(self, "Seleccione una comanda de la tabla.")
+            mostrar_advertencia(self, "Seleccione un plato solicitado de la tabla.")
             return
         res = self._controller.ejecutar_servicio(
             lambda: self._controller.servicios.pedidos.avanzar_estado_item_cocina(

@@ -32,7 +32,7 @@ def _ahora_iso() -> str:
 
 
 class CajaService:
-    """Gestiona cobros atómicos, cierre de cuentas y resúmenes de caja (solo ADMIN_CAJERO)."""
+    """Gestiona cobros atómicos, cierre de cuentas y resúmenes de caja (ADMIN y CAJERO)."""
 
     def __init__(
         self,
@@ -55,7 +55,8 @@ class CajaService:
     def listar_cuentas_pendientes(self) -> list[Pedido]:
         """Lista los pedidos activos pendientes de cobro."""
         self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
+            RolUsuario.CAJERO,
             entidad="pagos",
             accion="LISTAR_CUENTAS_PENDIENTES",
         )
@@ -76,7 +77,8 @@ class CajaService:
     ) -> Pago:
         """Cobra un pedido, lo marca PAGADO y libera la mesa en una transacción atómica."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
+            RolUsuario.CAJERO,
             entidad="pagos",
             accion="COBRAR_PEDIDO",
         )
@@ -211,9 +213,10 @@ class CajaService:
         desde_iso: str | None = None,
         hasta_iso: str | None = None,
     ) -> list[Pago]:
-        """Lista comprobantes de pago registrados (solo ADMIN_CAJERO)."""
+        """Lista comprobantes de pago registrados (ADMIN y CAJERO)."""
         self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
+            RolUsuario.CAJERO,
             entidad="pagos",
             accion="LISTAR_PAGOS",
         )
@@ -231,9 +234,10 @@ class CajaService:
         desde_iso: str | None = None,
         hasta_iso: str | None = None,
     ) -> ResumenCaja:
-        """Obtiene el consolidado de ventas por método de pago (solo ADMIN_CAJERO)."""
+        """Obtiene el consolidado de ventas por método de pago (ADMIN y CAJERO)."""
         self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
+            RolUsuario.CAJERO,
             entidad="pagos",
             accion="CONSULTAR_RESUMEN_CAJA",
         )

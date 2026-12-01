@@ -91,7 +91,7 @@ class MenuService:
         return [Plato.from_row(fila) for fila in filas]
 
     # ------------------------------------------------------------------
-    # Categorías (solo ADMIN_CAJERO)
+    # Categorías (solo ADMIN)
     # ------------------------------------------------------------------
 
     def crear_categoria(
@@ -102,7 +102,7 @@ class MenuService:
         orden_visual: int = 0,
     ) -> Categoria:
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="categorias",
             accion="CREAR_CATEGORIA",
         )
@@ -145,7 +145,7 @@ class MenuService:
         orden_visual: int = 0,
     ) -> Categoria:
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="categorias",
             accion="ACTUALIZAR_CATEGORIA",
         )
@@ -188,7 +188,7 @@ class MenuService:
     ) -> Categoria:
         """Borrado lógico o reactivación de una categoría."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="categorias",
             accion="CAMBIAR_ACTIVO_CATEGORIA",
         )
@@ -219,7 +219,7 @@ class MenuService:
     def eliminar_categoria_en_cascada(self, categoria_id: str) -> None:
         """Elimina físicamente una categoría y sus platos (ON DELETE CASCADE) si no tienen historial."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="categorias",
             accion="ELIMINAR_CATEGORIA_CASCADA",
         )
@@ -260,7 +260,7 @@ class MenuService:
             )
 
     # ------------------------------------------------------------------
-    # Platos (solo ADMIN_CAJERO)
+    # Platos (solo ADMIN)
     # ------------------------------------------------------------------
 
     def crear_plato(
@@ -274,7 +274,7 @@ class MenuService:
         stock: int | None = None,
     ) -> Plato:
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="platos",
             accion="CREAR_PLATO",
         )
@@ -327,7 +327,7 @@ class MenuService:
         stock: int | None,
     ) -> Plato:
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="platos",
             accion="ACTUALIZAR_PLATO",
         )
@@ -371,7 +371,7 @@ class MenuService:
     def cambiar_estado_activo_plato(self, plato_id: str, *, activo: bool) -> Plato:
         """Aplica borrado lógico (`activo = False`) o reactivación de un plato."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="platos",
             accion="CAMBIAR_ACTIVO_PLATO",
         )
@@ -402,7 +402,7 @@ class MenuService:
     def eliminar_plato_fisico(self, plato_id: str) -> None:
         """Elimina físicamente un plato solo si nunca fue usado en pedidos."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="platos",
             accion="ELIMINAR_PLATO_FISICO",
         )

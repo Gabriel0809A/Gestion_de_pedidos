@@ -331,6 +331,17 @@ class EventoAuditoria:
     estado_nuevo: str | None
     detalle: str
     creado_en: str
+    mesa_numero: int | None = None
+    pedido_relacionado_id: str | None = None
+
+    @property
+    def usuario_nombre_mostrar(self) -> str:
+        if self.usuario_nombres or self.usuario_apellidos:
+            completo = f"{self.usuario_nombres or ''} {self.usuario_apellidos or ''}".strip()
+            if self.usuario_username:
+                return f"{completo} ({self.usuario_username})"
+            return completo
+        return self.usuario_username or "—"
 
     @classmethod
     def from_row(cls, fila: dict[str, Any]) -> EventoAuditoria:
@@ -368,4 +379,14 @@ class EventoAuditoria:
             ),
             detalle=str(fila["detalle"]),
             creado_en=str(fila["creado_en"]),
+            mesa_numero=(
+                None
+                if fila.get("mesa_numero") is None
+                else int(fila["mesa_numero"])
+            ),
+            pedido_relacionado_id=(
+                None
+                if fila.get("pedido_relacionado_id") is None
+                else str(fila["pedido_relacionado_id"])
+            ),
         )

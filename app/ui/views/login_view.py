@@ -89,7 +89,8 @@ class LoginView(ttk.Frame):
             tarjeta.body,
             text=(
                 "Usuarios ficticios de prueba:\n"
-                "• admin_demo / Admin123! (Admin/Cajero)\n"
+                "• admin_demo / Admin123! (Administrador)\n"
+                "• cajero_demo / Cajero123! (Cajero)\n"
                 "• mozo_demo / Mozo123! (Mozo)\n"
                 "• cocina_demo / Cocina123! (Cocina)"
             ),

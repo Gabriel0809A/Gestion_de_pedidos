@@ -35,7 +35,7 @@ DDL_TABLAS: tuple[str, ...] = (
         apellidos TEXT NOT NULL CHECK (LENGTH(TRIM(apellidos)) > 0),
         password_hash TEXT NOT NULL CHECK (LENGTH(TRIM(password_hash)) > 0),
         password_salt TEXT NOT NULL CHECK (LENGTH(TRIM(password_salt)) > 0),
-        rol TEXT NOT NULL CHECK (rol IN ('ADMIN_CAJERO', 'MOZO', 'COCINA')),
+        rol TEXT NOT NULL CHECK (rol IN ('ADMIN', 'CAJERO', 'MOZO', 'COCINA')),
         activo INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
         creado_en TEXT NOT NULL CHECK (LENGTH(TRIM(creado_en)) > 0)
     );
@@ -146,7 +146,7 @@ DDL_TABLAS: tuple[str, ...] = (
         usuario_id TEXT NULL
             REFERENCES usuarios(id) ON DELETE RESTRICT,
         rol_usuario TEXT NULL
-            CHECK (rol_usuario IS NULL OR rol_usuario IN ('ADMIN_CAJERO', 'MOZO', 'COCINA')),
+            CHECK (rol_usuario IS NULL OR rol_usuario IN ('ADMIN', 'CAJERO', 'MOZO', 'COCINA')),
         entidad TEXT NOT NULL CHECK (LENGTH(TRIM(entidad)) > 0),
         entidad_id TEXT NULL
             CHECK (entidad_id IS NULL OR LENGTH(TRIM(entidad_id)) = 36),
@@ -230,7 +230,8 @@ def sembrar_datos_prueba(conexion: sqlite3.Connection) -> None:
 
     if _tabla_vacia(conexion, "usuarios"):
         usuarios_ficticios = (
-            ("admin_demo", "Lucía", "Mendoza", "Admin123!", "ADMIN_CAJERO"),
+            ("admin_demo", "Lucía", "Mendoza", "Admin123!", "ADMIN"),
+            ("cajero_demo", "Mateo", "Ríos", "Cajero123!", "CAJERO"),
             ("mozo_demo", "Carlos", "Salazar", "Mozo123!", "MOZO"),
             ("cocina_demo", "Elena", "Paredes", "Cocina123!", "COCINA"),
         )

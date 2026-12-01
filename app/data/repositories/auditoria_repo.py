@@ -111,6 +111,7 @@ class AuditoriaRepository:
         entidad_id: str | None = None,
         usuario_id: str | None = None,
         accion: str | None = None,
+        solo_operativa: bool = True,
         desde_iso: str | None = None,
         hasta_iso: str | None = None,
         limite: int = 200,
@@ -118,7 +119,7 @@ class AuditoriaRepository:
         direccion: str = "DESC",
         conexion: sqlite3.Connection | None = None,
     ) -> list[dict[str, Any]]:
-        """Consulta eventos de auditoría con filtros parametrizados y límite acotado."""
+        """Consulta eventos de auditoría enlazados con mesa/pedido y filtro operativo."""
         columna, dir_sql = _validar_orden(ordenar_por, direccion)
         if limite <= 0:
             raise ValueError("El límite de eventos debe ser mayor que cero.")
@@ -126,6 +127,8 @@ class AuditoriaRepository:
         condiciones: list[str] = []
         parametros: list[Any] = []
 
+        if solo_operativa and (entidad is None or entidad.strip() != "seguridad"):
+            condiciones.append("a.entidad != 'seguridad'")
         if entidad and entidad.strip():
             condiciones.append("a.entidad = ?")
             parametros.append(entidad.strip())
@@ -161,9 +164,24 @@ class AuditoriaRepository:
                 a.estado_anterior,
                 a.estado_nuevo,
                 a.detalle,
-                a.creado_en
+                a.creado_en,
+                COALESCE(m_dir.numero, m_ped.numero, m_det.numero, m_pag.numero) AS mesa_numero,
+                COALESCE(p_dir.id, p_det.id, p_pag.id) AS pedido_relacionado_id
             FROM auditoria_eventos AS a
             LEFT JOIN usuarios AS u ON u.id = a.usuario_id
+            LEFT JOIN mesas AS m_dir
+                ON a.entidad = 'mesas' AND m_dir.id = a.entidad_id
+            LEFT JOIN pedidos AS p_dir
+                ON a.entidad = 'pedidos' AND p_dir.id = a.entidad_id
+            LEFT JOIN mesas AS m_ped ON m_ped.id = p_dir.mesa_id
+            LEFT JOIN detalle_pedidos AS dp
+                ON a.entidad = 'detalle_pedidos' AND dp.id = a.entidad_id
+            LEFT JOIN pedidos AS p_det ON p_det.id = dp.pedido_id
+            LEFT JOIN mesas AS m_det ON m_det.id = p_det.mesa_id
+            LEFT JOIN pagos AS pg
+                ON a.entidad = 'pagos' AND pg.id = a.entidad_id
+            LEFT JOIN pedidos AS p_pag ON p_pag.id = pg.pedido_id
+            LEFT JOIN mesas AS m_pag ON m_pag.id = p_pag.mesa_id
             {where_sql}
             ORDER BY {columna} {dir_sql}
             LIMIT ?;

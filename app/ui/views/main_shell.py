@@ -13,8 +13,11 @@ from app.ui.app_controller import AppController
 from app.ui.components.dialogs import confirmar_accion
 from app.ui.components.widgets import StatusBadge
 from app.ui.theme import ESPACIADO, PALETA
-from app.ui.views.caja_menu_view import CajaMenuView
+from app.ui.views.admin_view import AdminView
+from app.ui.views.auditoria_view import AuditoriaView
+from app.ui.views.caja_view import CajaView
 from app.ui.views.cocina_view import CocinaView
+from app.ui.views.menu_view import MenuView
 from app.ui.views.pedidos_view import PedidosView
 from app.ui.views.salon_view import SalonView
 
@@ -45,12 +48,20 @@ class MainShell(ttk.Frame):
     def _definir_secciones_por_rol(
         self, rol: RolUsuario
     ) -> list[tuple[str, str]]:
-        if rol == RolUsuario.ADMIN_CAJERO:
+        if rol == RolUsuario.ADMIN:
             return [
                 ("salon", "Salón y Mesas"),
                 ("pedidos", "Toma de Pedidos"),
                 ("cocina", "Monitor de Cocina"),
-                ("caja_menu", "Caja, Menú y Admin"),
+                ("caja", "Caja y Cobros"),
+                ("menu", "Menú y Catálogo"),
+                ("admin", "Mesas y Usuarios"),
+                ("auditoria", "Auditoría"),
+            ]
+        if rol == RolUsuario.CAJERO:
+            return [
+                ("caja", "Caja y Cobros"),
+                ("salon", "Consulta de Mesas"),
             ]
         if rol == RolUsuario.MOZO:
             return [
@@ -196,12 +207,30 @@ class MainShell(ttk.Frame):
                 self._contenedor_vista,
                 self._sesion,
             )
-        else:
-            nueva = CajaMenuView(
+        elif clave == "caja":
+            nueva = CajaView(
                 self._controller,
                 self._contenedor_vista,
                 self._sesion,
                 pedido_inicial_id=pedido_id,
+            )
+        elif clave == "menu":
+            nueva = MenuView(
+                self._controller,
+                self._contenedor_vista,
+                self._sesion,
+            )
+        elif clave == "admin":
+            nueva = AdminView(
+                self._controller,
+                self._contenedor_vista,
+                self._sesion,
+            )
+        else:
+            nueva = AuditoriaView(
+                self._controller,
+                self._contenedor_vista,
+                self._sesion,
             )
 
         self._vista_activa = nueva
@@ -217,7 +246,7 @@ class MainShell(ttk.Frame):
         self.mostrar_seccion("pedidos", mesa_id=mesa_id)
 
     def navegar_a_caja(self, pedido_id: str | None = None) -> None:
-        self.mostrar_seccion("caja_menu", pedido_id=pedido_id)
+        self.mostrar_seccion("caja", pedido_id=pedido_id)
 
     def actualizar_barra_estado(self, texto: str) -> None:
         hora = datetime.now().strftime("%H:%M:%S")

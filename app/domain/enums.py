@@ -8,7 +8,8 @@ from enum import Enum
 class RolUsuario(str, Enum):
     """Roles operativos con permisos diferenciados."""
 
-    ADMIN_CAJERO = "ADMIN_CAJERO"
+    ADMIN = "ADMIN"
+    CAJERO = "CAJERO"
     MOZO = "MOZO"
     COCINA = "COCINA"
 

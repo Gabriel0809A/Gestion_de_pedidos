@@ -232,7 +232,7 @@ class PedidoService:
     ) -> tuple[Pedido, list[DetallePedido]]:
         """Crea un pedido con ítems iniciales, descuenta stock y ocupa la mesa."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             RolUsuario.MOZO,
             entidad="pedidos",
             accion="CREAR_PEDIDO",
@@ -338,7 +338,7 @@ class PedidoService:
     ) -> tuple[Pedido, DetallePedido]:
         """Agrega un ítem a un pedido activo, descuenta stock y sincroniza estados."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             RolUsuario.MOZO,
             entidad="pedidos",
             accion="AGREGAR_ITEM",
@@ -434,7 +434,7 @@ class PedidoService:
     ) -> tuple[Pedido, DetallePedido]:
         """Transición de cocina: REGISTRADO -> EN_PREPARACION -> LISTO."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             RolUsuario.COCINA,
             entidad="detalle_pedidos",
             accion="ACTUALIZAR_ESTADO_COCINA",
@@ -502,9 +502,9 @@ class PedidoService:
         return pedido_act, detalle_act
 
     def marcar_item_entregado(self, detalle_id: str) -> tuple[Pedido, DetallePedido]:
-        """Marca un ítem LISTO como ENTREGADO en mesa (MOZO o ADMIN_CAJERO)."""
+        """Marca un ítem LISTO como ENTREGADO en mesa (MOZO o ADMIN)."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             RolUsuario.MOZO,
             entidad="detalle_pedidos",
             accion="MARCAR_ITEM_ENTREGADO",
@@ -572,7 +572,7 @@ class PedidoService:
     ) -> tuple[Pedido, DetallePedido]:
         """Anula un ítem, restituye stock y libera la mesa si todos los ítems quedan anulados."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             RolUsuario.MOZO,
             entidad="detalle_pedidos",
             accion="ANULAR_ITEM",
@@ -610,7 +610,7 @@ class PedidoService:
                     )
                 if (
                     detalle.estado == EstadoItemPedido.EN_PREPARACION
-                    and sesion.rol != RolUsuario.ADMIN_CAJERO
+                    and sesion.rol != RolUsuario.ADMIN
                 ):
                     self._auditoria.registrar(
                         entidad="detalle_pedidos",
@@ -618,11 +618,11 @@ class PedidoService:
                         usuario_id=sesion.usuario_id,
                         rol_usuario=sesion.rol,
                         entidad_id=detalle.id,
-                        detalle="Solo ADMIN_CAJERO puede anular un ítem EN_PREPARACION.",
+                        detalle="Solo ADMIN puede anular un ítem EN_PREPARACION.",
                         conexion=conn,
                     )
                     raise ErrorAutorizacion(
-                        "Solo un Administrador/Cajero puede anular un ítem que ya está en preparación."
+                        "Solo un Administrador puede anular un ítem que ya está en preparación."
                     )
 
                 detalle_act = DetallePedido.from_row(
@@ -687,7 +687,7 @@ class PedidoService:
     ) -> Pedido:
         """Anula lógicamente un pedido completo, restituye stock y libera la mesa."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="pedidos",
             accion="ANULAR_PEDIDO",
         )
@@ -772,7 +772,7 @@ class PedidoService:
     def descartar_pedido_borrador_en_cascada(self, pedido_id: str) -> None:
         """Elimina físicamente en cascada un pedido que aún no entró a cocina ni fue cobrado."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="pedidos",
             accion="DESCARTAR_PEDIDO_CASCADA",
         )
@@ -854,9 +854,9 @@ class PedidoService:
         descuento: float,
         pedido_version_esperada: int | None = None,
     ) -> Pedido:
-        """Actualiza observaciones y descuento de un pedido activo (solo ADMIN_CAJERO)."""
+        """Actualiza observaciones y descuento de un pedido activo (solo ADMIN)."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="pedidos",
             accion="ACTUALIZAR_PEDIDO",
         )

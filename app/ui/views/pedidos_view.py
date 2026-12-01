@@ -168,9 +168,9 @@ class PedidosView(ttk.Frame):
         ).grid(row=5, column=0, sticky="w", pady=(ESPACIADO["xs"], 0))
 
         # --------------------------------------------------------------
-        # Panel derecho: comanda activa y acciones
+        # Panel derecho: pedido activo y acciones
         # --------------------------------------------------------------
-        der = CardFrame(self, titulo="2. Comanda Activa de la Mesa")
+        der = CardFrame(self, titulo="2. Pedido Activo de la Mesa")
         der.grid(row=1, column=1, sticky="nsew", padx=(ESPACIADO["sm"], 0))
         der.body.columnconfigure(0, weight=1)
         der.body.rowconfigure(3, weight=1)
@@ -198,7 +198,7 @@ class PedidosView(ttk.Frame):
         ttk.Entry(fila_obs, textvariable=self._obs_pedido_var).grid(
             row=0, column=1, sticky="ew"
         )
-        if self._sesion.rol == RolUsuario.ADMIN_CAJERO:
+        if self._sesion.rol == RolUsuario.ADMIN:
             ttk.Button(
                 fila_obs,
                 text="Guardar obs.",
@@ -254,7 +254,7 @@ class PedidosView(ttk.Frame):
             command=self._solicitar_cuenta_mesa,
         ).pack(side="right")
 
-        if self._sesion.rol == RolUsuario.ADMIN_CAJERO:
+        if self._sesion.rol == RolUsuario.ADMIN:
             acciones_admin = ttk.Frame(der.body, style="Card.TFrame")
             acciones_admin.grid(row=6, column=0, sticky="ew", pady=(ESPACIADO["sm"], 0))
 
@@ -524,7 +524,7 @@ class PedidosView(ttk.Frame):
     def _marcar_item_entregado(self) -> None:
         detalle_id = self._tabla_detalles.obtener_id_seleccionado()
         if detalle_id is None:
-            mostrar_advertencia(self, "Seleccione un ítem de la comanda.")
+            mostrar_advertencia(self, "Seleccione un ítem del detalle del pedido.")
             return
         res = self._controller.ejecutar_servicio(
             lambda: self._controller.servicios.pedidos.marcar_item_entregado(detalle_id),

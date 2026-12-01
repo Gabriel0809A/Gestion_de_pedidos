@@ -155,10 +155,10 @@ class SalonView(ttk.Frame):
             contenedor.columnconfigure(col, weight=1, uniform="mesa_col")
 
         puede_operar_pedidos = self._sesion.rol in (
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             RolUsuario.MOZO,
         )
-        es_admin = self._sesion.rol == RolUsuario.ADMIN_CAJERO
+        puede_cobrar = self._sesion.rol in (RolUsuario.ADMIN, RolUsuario.CAJERO)
 
         for idx, mesa in enumerate(mesas):
             fila = idx // columnas
@@ -239,7 +239,7 @@ class SalonView(ttk.Frame):
                     command=lambda m=mesa: self._reabrir_mesa(m),
                 ).pack(side="left", padx=(0, ESPACIADO["xs"]))
 
-            if es_admin and pedido is not None and self._al_ir_a_caja is not None:
+            if puede_cobrar and pedido is not None and self._al_ir_a_caja is not None:
                 ttk.Button(
                     acciones,
                     text="Cobrar",

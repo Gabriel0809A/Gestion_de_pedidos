@@ -89,7 +89,7 @@ class MesaService:
     ) -> Mesa:
         """Cambia una mesa de OCUPADA a POR_COBRAR si tiene pedido activo con ítems."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             RolUsuario.MOZO,
             entidad="mesas",
             accion="SOLICITAR_CUENTA",
@@ -158,7 +158,7 @@ class MesaService:
     ) -> Mesa:
         """Devuelve una mesa POR_COBRAR a OCUPADA para seguir agregando ítems."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             RolUsuario.MOZO,
             entidad="mesas",
             accion="REABRIR_MESA",
@@ -211,7 +211,7 @@ class MesaService:
         return actualizada
 
     # ------------------------------------------------------------------
-    # Administración de mesas (solo ADMIN_CAJERO)
+    # Administración de mesas (solo ADMIN)
     # ------------------------------------------------------------------
 
     def crear_mesa(
@@ -221,9 +221,9 @@ class MesaService:
         capacidad: int,
         ubicacion: str,
     ) -> Mesa:
-        """Crea una mesa nueva (solo ADMIN_CAJERO)."""
+        """Crea una mesa nueva (solo ADMIN)."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="mesas",
             accion="CREAR_MESA",
         )
@@ -272,7 +272,7 @@ class MesaService:
     ) -> Mesa:
         """Actualiza datos de una mesa con control de versión optimista."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="mesas",
             accion="ACTUALIZAR_MESA",
         )
@@ -314,7 +314,7 @@ class MesaService:
     def cambiar_estado_activo_mesa(self, mesa_id: str, *, activo: bool) -> Mesa:
         """Desactiva lógicamente o reactiva una mesa (solo si está DISPONIBLE)."""
         sesion = self._auth.requerir_rol(
-            RolUsuario.ADMIN_CAJERO,
+            RolUsuario.ADMIN,
             entidad="mesas",
             accion="CAMBIAR_ACTIVO_MESA",
         )

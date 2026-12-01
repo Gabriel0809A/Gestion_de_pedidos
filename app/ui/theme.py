@@ -68,7 +68,8 @@ COLORES_ESTADO: dict[str, tuple[str, str]] = {
     "PAGADO": (PALETA["exito"], PALETA["exito_suave"]),
     "ANULADO": (PALETA["peligro"], PALETA["peligro_suave"]),
     # Roles
-    "ADMIN_CAJERO": (PALETA["primario"], PALETA["primario_suave"]),
+    "ADMIN": (PALETA["primario"], PALETA["primario_suave"]),
+    "CAJERO": ("#0F766E", "#CCFBF1"),
     "MOZO": (PALETA["exito"], PALETA["exito_suave"]),
     "COCINA": (PALETA["advertencia"], PALETA["advertencia_suave"]),
     # Estados genéricos
@@ -86,7 +87,8 @@ ETIQUETAS_ESTADO: dict[str, str] = {
     "ENTREGADO": "Entregado",
     "PAGADO": "Pagado",
     "ANULADO": "Anulado",
-    "ADMIN_CAJERO": "Admin / Cajero",
+    "ADMIN": "Administrador",
+    "CAJERO": "Cajero",
     "MOZO": "Mozo",
     "COCINA": "Cocina",
     "ACTIVO": "Activo",
