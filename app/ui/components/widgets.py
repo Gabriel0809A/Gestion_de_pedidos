@@ -41,7 +41,7 @@ class StatusBadge(tk.Label):
 
 
 class CardFrame(tk.Frame):
-    """Panel visual con fondo blanco, borde sutil y espaciado interior uniforme."""
+    """Panel visual con fondo blanco, borde sutil, franja de acento opcional y espaciado uniforme."""
 
     def __init__(
         self,
@@ -49,6 +49,7 @@ class CardFrame(tk.Frame):
         *,
         titulo: str | None = None,
         padding: int = ESPACIADO["md"],
+        acento_superior: str | None = None,
     ) -> None:
         super().__init__(
             parent,
@@ -57,6 +58,9 @@ class CardFrame(tk.Frame):
             highlightthickness=1,
             bd=0,
         )
+        if acento_superior:
+            tk.Frame(self, bg=acento_superior, height=4).pack(fill="x")
+
         contenedor = ttk.Frame(self, style="Card.TFrame", padding=padding)
         contenedor.pack(fill="both", expand=True)
 
@@ -97,8 +101,8 @@ class SectionHeader(ttk.Frame):
         self.acciones.grid(row=0, column=1, sticky="e")
 
 
-class KPIStatCard(CardFrame):
-    """Tarjeta compacta de indicador numérico (mesas libres, ventas del día, etc.)."""
+class KPIStatCard(tk.Frame):
+    """Tarjeta de indicador numérico con color semántico suave y franja superior."""
 
     def __init__(
         self,
@@ -107,18 +111,46 @@ class KPIStatCard(CardFrame):
         etiqueta: str,
         valor: str = "0",
         acento: str | None = None,
+        fondo: str | None = None,
+        borde: str | None = None,
     ) -> None:
-        super().__init__(parent, padding=ESPACIADO["md"])
-        ttk.Label(
-            self.body,
+        color_acento = acento or PALETA["primario"]
+        color_fondo = fondo or PALETA["superficie"]
+        color_borde = borde or color_acento
+
+        super().__init__(
+            parent,
+            bg=color_fondo,
+            highlightbackground=color_borde,
+            highlightthickness=1,
+            bd=0,
+        )
+        tk.Frame(self, bg=color_acento, height=4).pack(fill="x")
+
+        cuerpo = tk.Frame(
+            self,
+            bg=color_fondo,
+            padx=ESPACIADO["md"],
+            pady=ESPACIADO["md"],
+        )
+        cuerpo.pack(fill="both", expand=True)
+
+        tk.Label(
+            cuerpo,
             text=etiqueta,
-            style="CardSecundario.TLabel",
+            font=FUENTES["cuerpo_negrita"],
+            fg=color_acento,
+            bg=color_fondo,
+            anchor="w",
         ).pack(anchor="w")
-        self._valor_lbl = ttk.Label(
-            self.body,
+
+        self._valor_lbl = tk.Label(
+            cuerpo,
             text=valor,
-            style="KPIValor.TLabel",
-            foreground=acento or PALETA["texto"],
+            font=FUENTES["kpi"],
+            fg=color_acento,
+            bg=color_fondo,
+            anchor="w",
         )
         self._valor_lbl.pack(anchor="w", pady=(ESPACIADO["xs"], 0))
 

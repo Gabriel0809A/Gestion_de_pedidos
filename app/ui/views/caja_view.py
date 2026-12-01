@@ -61,12 +61,22 @@ class CajaView(ttk.Frame):
         kpis.columnconfigure(1, weight=1)
 
         self._kpi_recaudado = KPIStatCard(
-            kpis, etiqueta="Total recaudado", valor="S/ 0.00", acento=PALETA["exito"]
+            kpis,
+            etiqueta="Total recaudado",
+            valor="S/ 0.00",
+            acento=PALETA["exito"],
+            fondo="#F0FDF4",
+            borde="#BBF7D0",
         )
         self._kpi_recaudado.grid(row=0, column=0, sticky="ew", padx=(0, ESPACIADO["sm"]))
 
         self._kpi_pagos = KPIStatCard(
-            kpis, etiqueta="Pagos registrados", valor="0", acento=PALETA["primario"]
+            kpis,
+            etiqueta="Pagos registrados",
+            valor="0",
+            acento=PALETA["primario"],
+            fondo="#EFF6FF",
+            borde="#BFDBFE",
         )
         self._kpi_pagos.grid(row=0, column=1, sticky="ew", padx=(ESPACIADO["sm"], 0))
 

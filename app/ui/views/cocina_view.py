@@ -62,17 +62,32 @@ class CocinaView(ttk.Frame):
             kpis.columnconfigure(idx, weight=1)
 
         self._kpi_registrados = KPIStatCard(
-            kpis, etiqueta="Pendientes (Registrado)", valor="0", acento=PALETA["primario"]
+            kpis,
+            etiqueta="Pendientes (Registrado)",
+            valor="0",
+            acento=PALETA["primario"],
+            fondo="#EFF6FF",
+            borde="#BFDBFE",
         )
         self._kpi_registrados.grid(row=0, column=0, sticky="ew", padx=(0, ESPACIADO["sm"]))
 
         self._kpi_preparacion = KPIStatCard(
-            kpis, etiqueta="En preparación", valor="0", acento=PALETA["advertencia"]
+            kpis,
+            etiqueta="En preparación",
+            valor="0",
+            acento=PALETA["advertencia"],
+            fondo="#FFFBEB",
+            borde="#FDE68A",
         )
         self._kpi_preparacion.grid(row=0, column=1, sticky="ew", padx=ESPACIADO["sm"])
 
         self._kpi_listos = KPIStatCard(
-            kpis, etiqueta="Listos para entregar", valor="0", acento=PALETA["exito"]
+            kpis,
+            etiqueta="Listos para entregar",
+            valor="0",
+            acento=PALETA["exito"],
+            fondo="#F0FDF4",
+            borde="#BBF7D0",
         )
         self._kpi_listos.grid(row=0, column=2, sticky="ew", padx=(ESPACIADO["sm"], 0))
 

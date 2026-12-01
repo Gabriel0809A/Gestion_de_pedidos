@@ -66,17 +66,32 @@ class SalonView(ttk.Frame):
             kpi_frame.columnconfigure(idx, weight=1)
 
         self._kpi_disponibles = KPIStatCard(
-            kpi_frame, etiqueta="Disponibles", valor="0", acento=PALETA["exito"]
+            kpi_frame,
+            etiqueta="Disponibles",
+            valor="0",
+            acento=PALETA["exito"],
+            fondo="#F0FDF4",
+            borde="#BBF7D0",
         )
         self._kpi_disponibles.grid(row=0, column=0, sticky="ew", padx=(0, ESPACIADO["sm"]))
 
         self._kpi_ocupadas = KPIStatCard(
-            kpi_frame, etiqueta="Ocupadas", valor="0", acento=PALETA["advertencia"]
+            kpi_frame,
+            etiqueta="Ocupadas",
+            valor="0",
+            acento=PALETA["advertencia"],
+            fondo="#FFFBEB",
+            borde="#FDE68A",
         )
         self._kpi_ocupadas.grid(row=0, column=1, sticky="ew", padx=ESPACIADO["sm"])
 
         self._kpi_por_cobrar = KPIStatCard(
-            kpi_frame, etiqueta="Por cobrar", valor="0", acento=PALETA["peligro"]
+            kpi_frame,
+            etiqueta="Por cobrar",
+            valor="0",
+            acento=PALETA["peligro"],
+            fondo="#FEF2F2",
+            borde="#FECACA",
         )
         self._kpi_por_cobrar.grid(row=0, column=2, sticky="ew", padx=(ESPACIADO["sm"], 0))
 
@@ -160,12 +175,22 @@ class SalonView(ttk.Frame):
         )
         puede_cobrar = self._sesion.rol in (RolUsuario.ADMIN, RolUsuario.CAJERO)
 
+        colores_borde_mesa = {
+            EstadoMesa.DISPONIBLE: PALETA["exito"],
+            EstadoMesa.OCUPADA: PALETA["advertencia"],
+            EstadoMesa.POR_COBRAR: PALETA["peligro"],
+        }
+
         for idx, mesa in enumerate(mesas):
             fila = idx // columnas
             col = idx % columnas
             pedido = mapa_pedidos.get(mesa.id)
 
-            tarjeta = CardFrame(contenedor, padding=ESPACIADO["md"])
+            tarjeta = CardFrame(
+                contenedor,
+                padding=ESPACIADO["md"],
+                acento_superior=colores_borde_mesa.get(mesa.estado, PALETA["borde"]),
+            )
             tarjeta.grid(
                 row=fila,
                 column=col,
