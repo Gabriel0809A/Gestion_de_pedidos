@@ -1,4 +1,4 @@
-"""Vista modular de Salón / Mesas con tarjetas de estado en vivo."""
+"""Vista modular de Salón / Mesas con tarjetas redondeadas modernas y estado en vivo."""
 
 from __future__ import annotations
 
@@ -9,18 +9,35 @@ from typing import Any, Callable
 from app.domain.enums import EstadoMesa, EventoDominio, RolUsuario
 from app.domain.models import Mesa, Pedido, SesionActiva
 from app.ui.app_controller import AppController
+from app.ui.components.icons import obtener_icono_outline
 from app.ui.components.widgets import (
-    CardFrame,
     KPIStatCard,
+    ModernDropdown,
+    PillButton,
+    RoundedCard,
     ScrollableFrame,
     SectionHeader,
     StatusBadge,
 )
-from app.ui.theme import ESPACIADO, PALETA, formatear_moneda
+from app.ui.theme import (
+    ESPACIADO,
+    FAMILIA_DISPLAY,
+    FAMILIA_FUENTE,
+    PALETA,
+    formatear_moneda,
+    obtener_etiqueta_estado,
+)
 
 
 class SalonView(ttk.Frame):
     """Muestra las mesas activas, su estado actual y accesos rápidos por rol."""
+
+    _OPCIONES_FILTRO: list[tuple[str, str]] = [
+        ("TODOS", "Todos los estados"),
+        ("DISPONIBLE", "Disponible"),
+        ("OCUPADA", "Ocupada"),
+        ("POR_COBRAR", "Por cobrar"),
+    ]
 
     def __init__(
         self,
@@ -36,7 +53,8 @@ class SalonView(ttk.Frame):
         self._sesion = sesion
         self._al_abrir_pedidos = al_abrir_pedidos
         self._al_ir_a_caja = al_ir_a_caja
-        self._filtro_estado_var = tk.StringVar(value="TODOS")
+        self._filtro_estado = "TODOS"
+        self._resumen_var = tk.StringVar(value="")
 
         self._construir_ui()
         self.refrescar()
@@ -45,6 +63,7 @@ class SalonView(ttk.Frame):
         self.columnconfigure(0, weight=1)
         self.rowconfigure(3, weight=1)
 
+        # Cabecera de la vista
         header = SectionHeader(
             self,
             titulo="Salón y Mesas",
@@ -52,69 +71,95 @@ class SalonView(ttk.Frame):
         )
         header.grid(row=0, column=0, sticky="ew", pady=(0, ESPACIADO["md"]))
 
-        ttk.Button(
+        PillButton(
             header.acciones,
-            text="Actualizar",
-            style="Secondary.TButton",
+            texto="Actualizar",
+            icono="refresh",
+            variante="secondary",
+            altura=34,
+            radio=9,
+            pad_x=14,
+            bg_padre=PALETA["fondo"],
             command=self.refrescar,
         ).pack(side="right")
 
-        # Tarjetas KPI
-        kpi_frame = ttk.Frame(self, style="Fondo.TFrame")
+        # Tarjetas de resumen (KPIs)
+        kpi_frame = tk.Frame(self, bg=PALETA["fondo"])
         kpi_frame.grid(row=1, column=0, sticky="ew", pady=(0, ESPACIADO["md"]))
         for idx in range(3):
-            kpi_frame.columnconfigure(idx, weight=1)
+            kpi_frame.columnconfigure(idx, weight=1, uniform="kpi_col")
 
         self._kpi_disponibles = KPIStatCard(
             kpi_frame,
             etiqueta="Disponibles",
             valor="0",
-            acento=PALETA["exito"],
-            fondo="#F0FDF4",
-            borde="#BBF7D0",
+            subtitulo="Listas para asignar",
+            acento=PALETA["exito_acento"],
+            fondo=PALETA["exito_suave"],
+            icono="check_circle",
         )
-        self._kpi_disponibles.grid(row=0, column=0, sticky="ew", padx=(0, ESPACIADO["sm"]))
+        self._kpi_disponibles.grid(row=0, column=0, sticky="ew", padx=(0, 8))
 
         self._kpi_ocupadas = KPIStatCard(
             kpi_frame,
             etiqueta="Ocupadas",
             valor="0",
-            acento=PALETA["advertencia"],
-            fondo="#FFFBEB",
-            borde="#FDE68A",
+            subtitulo="Con servicio en curso",
+            acento=PALETA["advertencia_acento"],
+            fondo=PALETA["advertencia_suave"],
+            icono="clock",
         )
-        self._kpi_ocupadas.grid(row=0, column=1, sticky="ew", padx=ESPACIADO["sm"])
+        self._kpi_ocupadas.grid(row=0, column=1, sticky="ew", padx=8)
 
         self._kpi_por_cobrar = KPIStatCard(
             kpi_frame,
             etiqueta="Por cobrar",
             valor="0",
-            acento=PALETA["peligro"],
-            fondo="#FEF2F2",
-            borde="#FECACA",
+            subtitulo="Cuenta solicitada",
+            acento=PALETA["peligro_acento"],
+            fondo=PALETA["peligro_suave"],
+            icono="receipt",
         )
-        self._kpi_por_cobrar.grid(row=0, column=2, sticky="ew", padx=(ESPACIADO["sm"], 0))
+        self._kpi_por_cobrar.grid(row=0, column=2, sticky="ew", padx=(8, 0))
 
-        # Barra de filtros
-        filtros = ttk.Frame(self, style="Fondo.TFrame")
-        filtros.grid(row=2, column=0, sticky="ew", pady=(0, ESPACIADO["md"]))
+        # Barra de filtros estilizada
+        filtros = tk.Frame(self, bg=PALETA["fondo"])
+        filtros.grid(row=2, column=0, sticky="ew", pady=(2, ESPACIADO["md"]))
 
-        ttk.Label(filtros, text="Filtrar por estado:", style="TLabel").pack(
-            side="left", padx=(0, ESPACIADO["sm"])
-        )
-        combo_estado = ttk.Combobox(
+        tk.Label(
             filtros,
-            textvariable=self._filtro_estado_var,
-            state="readonly",
-            width=18,
-            values=("TODOS", "DISPONIBLE", "OCUPADA", "POR_COBRAR"),
-        )
-        combo_estado.pack(side="left")
-        combo_estado.bind("<<ComboboxSelected>>", lambda _e: self.refrescar())
+            text="Filtrar por estado",
+            bg=PALETA["fondo"],
+            fg=PALETA["texto_secundario"],
+            font=(FAMILIA_FUENTE, 9, "bold"),
+        ).pack(side="left", padx=(0, 10))
 
-        # Grilla desplazable de mesas
-        self._scroll = ScrollableFrame(self)
+        self._dropdown_estado = ModernDropdown(
+            filtros,
+            opciones=self._OPCIONES_FILTRO,
+            valor_inicial=self._filtro_estado,
+            al_cambiar=self._al_cambiar_filtro,
+            ancho=196,
+            altura=34,
+            bg_padre=PALETA["fondo"],
+        )
+        self._dropdown_estado.pack(side="left")
+
+        tk.Label(
+            filtros,
+            textvariable=self._resumen_var,
+            bg=PALETA["fondo"],
+            fg=PALETA["texto_secundario"],
+            font=(FAMILIA_FUENTE, 9),
+        ).pack(side="right")
+
+        # Grilla desplazable de tarjetas de mesas
+        self._scroll = ScrollableFrame(self, bg=PALETA["fondo"])
         self._scroll.grid(row=3, column=0, sticky="nsew")
+
+    def _al_cambiar_filtro(self, nuevo_estado: str) -> None:
+        self._filtro_estado = nuevo_estado
+        self.refrescar()
 
     def refrescar(self) -> None:
         mesas = self._controller.ejecutar_servicio(
@@ -142,11 +187,16 @@ class SalonView(ttk.Frame):
             str(sum(1 for m in mesas if m.estado == EstadoMesa.POR_COBRAR))
         )
 
-        filtro = self._filtro_estado_var.get()
-        if filtro != "TODOS":
-            mesas = [m for m in mesas if m.estado.value == filtro]
+        if self._filtro_estado != "TODOS":
+            mesas_filtradas = [m for m in mesas if m.estado.value == self._filtro_estado]
+        else:
+            mesas_filtradas = list(mesas)
 
-        self._renderizar_tarjetas(mesas, mapa_pedidos)
+        total = len(mesas_filtradas)
+        etiqueta_total = "1 mesa" if total == 1 else f"{total} mesas"
+        self._resumen_var.set(f"Mostrando {etiqueta_total}")
+
+        self._renderizar_tarjetas(mesas_filtradas, mapa_pedidos)
 
     def _renderizar_tarjetas(
         self,
@@ -158,11 +208,21 @@ class SalonView(ttk.Frame):
             hijo.destroy()
 
         if not mesas:
-            ttk.Label(
+            vacio = RoundedCard(
                 contenedor,
+                padding=28,
+                radio=14,
+                bg_padre=PALETA["fondo"],
+                sombra=False,
+            )
+            vacio.pack(fill="x", padx=4, pady=12)
+            tk.Label(
+                vacio.body,
                 text="No hay mesas que coincidan con el filtro seleccionado.",
-                style="Secundario.TLabel",
-            ).pack(pady=ESPACIADO["xl"])
+                bg=PALETA["superficie"],
+                fg=PALETA["texto_secundario"],
+                font=(FAMILIA_FUENTE, 10),
+            ).pack(pady=8)
             return
 
         columnas = 3
@@ -175,102 +235,193 @@ class SalonView(ttk.Frame):
         )
         puede_cobrar = self._sesion.rol in (RolUsuario.ADMIN, RolUsuario.CAJERO)
 
-        colores_borde_mesa = {
-            EstadoMesa.DISPONIBLE: PALETA["exito"],
-            EstadoMesa.OCUPADA: PALETA["advertencia"],
-            EstadoMesa.POR_COBRAR: PALETA["peligro"],
+        colores_acento = {
+            EstadoMesa.DISPONIBLE: PALETA["exito_acento"],
+            EstadoMesa.OCUPADA: PALETA["advertencia_acento"],
+            EstadoMesa.POR_COBRAR: PALETA["peligro_acento"],
         }
+
+        ico_pin = obtener_icono_outline(
+            "map_pin", color=PALETA["texto_secundario"], tamano=13, grosor=1.7
+        )
+        ico_users = obtener_icono_outline(
+            "users", color=PALETA["texto_secundario"], tamano=13, grosor=1.7
+        )
 
         for idx, mesa in enumerate(mesas):
             fila = idx // columnas
             col = idx % columnas
             pedido = mapa_pedidos.get(mesa.id)
 
-            tarjeta = CardFrame(
+            tarjeta = RoundedCard(
                 contenedor,
-                padding=ESPACIADO["md"],
-                acento_superior=colores_borde_mesa.get(mesa.estado, PALETA["borde"]),
+                padding=14,
+                radio=14,
+                bg_padre=PALETA["fondo"],
+                bg_card=PALETA["superficie"],
+                borde=PALETA["borde"],
+                acento_superior=colores_acento.get(mesa.estado, PALETA["borde"]),
+                alto_acento=4,
+                sombra=True,
             )
             tarjeta.grid(
                 row=fila,
                 column=col,
                 sticky="nsew",
-                padx=ESPACIADO["sm"],
-                pady=ESPACIADO["sm"],
+                padx=6,
+                pady=5,
             )
 
-            cabecera = ttk.Frame(tarjeta.body, style="Card.TFrame")
-            cabecera.pack(fill="x", pady=(0, ESPACIADO["sm"]))
+            # 1) Cabecera: nombre de mesa + badge pill de estado
+            cabecera = tk.Frame(tarjeta.body, bg=PALETA["superficie"])
+            cabecera.pack(fill="x", pady=(0, 8))
 
-            ttk.Label(
+            tk.Label(
                 cabecera,
                 text=f"Mesa {mesa.numero}",
-                style="CardSubtitulo.TLabel",
+                bg=PALETA["superficie"],
+                fg=PALETA["texto"],
+                font=(FAMILIA_DISPLAY, 13, "bold"),
+                anchor="w",
             ).pack(side="left")
 
-            StatusBadge(cabecera, mesa.estado.value).pack(side="right")
+            StatusBadge(
+                cabecera,
+                mesa.estado.value,
+                bg_padre=PALETA["superficie"],
+            ).pack(side="right")
 
-            ttk.Label(
-                tarjeta.body,
-                text=f"{mesa.ubicacion}  •  Capacidad: {mesa.capacidad} personas",
-                style="CardSecundario.TLabel",
-            ).pack(anchor="w", pady=(0, ESPACIADO["sm"]))
+            # 2) Chips compactos de ubicación y capacidad con iconos outline
+            chips = tk.Frame(tarjeta.body, bg=PALETA["superficie"])
+            chips.pack(fill="x", pady=(0, 9))
+
+            self._crear_chip_meta(chips, mesa.ubicacion, ico_pin).pack(
+                side="left", padx=(0, 8)
+            )
+            self._crear_chip_meta(
+                chips,
+                f"{mesa.capacidad} personas",
+                ico_users,
+            ).pack(side="left")
+
+            # 3) Información de pedido activo o estado libre
+            info_pedido = tk.Frame(tarjeta.body, bg=PALETA["superficie"])
+            info_pedido.pack(fill="x", pady=(0, 9))
 
             if pedido is not None:
-                ttk.Label(
-                    tarjeta.body,
-                    text=(
-                        f"Pedido: {pedido.estado.value.replace('_', ' ')}  •  "
-                        f"Total: {formatear_moneda(pedido.total)}"
-                    ),
-                    style="CardBold.TLabel",
-                ).pack(anchor="w", pady=(0, ESPACIADO["md"]))
-            else:
-                ttk.Label(
-                    tarjeta.body,
-                    text="Sin pedido activo",
-                    style="CardSecundario.TLabel",
-                ).pack(anchor="w", pady=(0, ESPACIADO["md"]))
+                tk.Label(
+                    info_pedido,
+                    text=f"Pedido {obtener_etiqueta_estado(pedido.estado.value)}",
+                    bg=PALETA["superficie"],
+                    fg=PALETA["texto_secundario"],
+                    font=(FAMILIA_FUENTE, 9),
+                ).pack(side="left")
 
-            acciones = ttk.Frame(tarjeta.body, style="Card.TFrame")
+                tk.Label(
+                    info_pedido,
+                    text=formatear_moneda(pedido.total),
+                    bg=PALETA["superficie"],
+                    fg=PALETA["texto"],
+                    font=(FAMILIA_DISPLAY, 11, "bold"),
+                ).pack(side="right")
+            else:
+                tk.Label(
+                    info_pedido,
+                    text="Sin pedido activo",
+                    bg=PALETA["superficie"],
+                    fg=PALETA["texto_terciario"],
+                    font=(FAMILIA_FUENTE, 9),
+                ).pack(side="left")
+
+            # 4) Divisor sutil + acciones compactas redondeadas
+            tk.Frame(tarjeta.body, bg=PALETA["borde_suave"], height=1).pack(
+                fill="x", pady=(0, 9)
+            )
+
+            acciones = tk.Frame(tarjeta.body, bg=PALETA["superficie"])
             acciones.pack(fill="x")
 
             if puede_operar_pedidos and self._al_abrir_pedidos is not None:
-                etiqueta_btn = (
-                    "Abrir pedido"
-                    if mesa.estado == EstadoMesa.DISPONIBLE
-                    else "Ver / Editar pedido"
-                )
-                ttk.Button(
+                es_disponible = mesa.estado == EstadoMesa.DISPONIBLE
+                PillButton(
                     acciones,
-                    text=etiqueta_btn,
-                    style="Primary.TButton",
+                    texto="Abrir pedido" if es_disponible else "Ver pedido",
+                    icono="plus" if es_disponible else "arrow_right",
+                    icono_derecha=not es_disponible,
+                    variante="primary" if es_disponible else "primary_soft",
+                    altura=30,
+                    radio=8,
+                    pad_x=11,
+                    bg_padre=PALETA["superficie"],
                     command=lambda mid=mesa.id: self._al_abrir_pedidos(mid),  # type: ignore[misc]
-                ).pack(side="left", padx=(0, ESPACIADO["xs"]))
+                ).pack(side="left", padx=(0, 6))
 
             if puede_operar_pedidos and mesa.estado == EstadoMesa.OCUPADA:
-                ttk.Button(
+                PillButton(
                     acciones,
-                    text="Pedir cuenta",
-                    style="Warning.TButton",
+                    texto="Pedir cuenta",
+                    variante="warning",
+                    altura=30,
+                    radio=8,
+                    pad_x=10,
+                    bg_padre=PALETA["superficie"],
                     command=lambda m=mesa: self._solicitar_cuenta(m),
-                ).pack(side="left", padx=(0, ESPACIADO["xs"]))
+                ).pack(side="left", padx=(0, 6))
 
             if puede_operar_pedidos and mesa.estado == EstadoMesa.POR_COBRAR:
-                ttk.Button(
+                PillButton(
                     acciones,
-                    text="Reabrir",
-                    style="Secondary.TButton",
+                    texto="Reabrir",
+                    icono="reopen",
+                    variante="secondary",
+                    altura=30,
+                    radio=8,
+                    pad_x=10,
+                    bg_padre=PALETA["superficie"],
                     command=lambda m=mesa: self._reabrir_mesa(m),
-                ).pack(side="left", padx=(0, ESPACIADO["xs"]))
+                ).pack(side="left", padx=(0, 6))
 
             if puede_cobrar and pedido is not None and self._al_ir_a_caja is not None:
-                ttk.Button(
+                PillButton(
                     acciones,
-                    text="Cobrar",
-                    style="Success.TButton",
+                    texto="Cobrar",
+                    variante="success",
+                    altura=30,
+                    radio=8,
+                    pad_x=11,
+                    bg_padre=PALETA["superficie"],
                     command=lambda pid=pedido.id: self._al_ir_a_caja(pid),  # type: ignore[misc]
                 ).pack(side="right")
+
+    @staticmethod
+    def _crear_chip_meta(
+        parent: tk.Misc,
+        texto: str,
+        icono: Any,
+    ) -> tk.Frame:
+        chip = tk.Frame(
+            parent,
+            bg=PALETA["superficie_alt"],
+            padx=8,
+            pady=4,
+            bd=0,
+            highlightthickness=0,
+        )
+        if icono is not None:
+            tk.Label(
+                chip,
+                image=icono,
+                bg=PALETA["superficie_alt"],
+                bd=0,
+            ).pack(side="left", padx=(0, 5))
+        tk.Label(
+            chip,
+            text=texto,
+            bg=PALETA["superficie_alt"],
+            fg=PALETA["texto_secundario"],
+            font=(FAMILIA_FUENTE, 8),
+        ).pack(side="left")
+        return chip
 
     def _solicitar_cuenta(self, mesa: Mesa) -> None:
         self._controller.ejecutar_servicio(

@@ -3,33 +3,40 @@
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import font as tkfont, ttk
 
 
 PALETA: dict[str, str] = {
-    "fondo": "#FAF7F5",
+    "fondo": "#F8F7F5",
     "superficie": "#FFFFFF",
-    "superficie_alt": "#F5F0EC",
-    "borde": "#E7DFD8",
+    "superficie_alt": "#F3F0EC",
+    "borde": "#E7E2DC",
+    "borde_suave": "#F0ECE7",
     "texto": "#1C1917",
     "texto_secundario": "#78716C",
+    "texto_terciario": "#A8A29E",
     "primario": "#C2410C",
     "primario_hover": "#9A3412",
-    "primario_suave": "#FFEDD5",
+    "primario_pressed": "#7C2D12",
+    "primario_suave": "#FFF1E6",
     "exito": "#15803D",
     "exito_hover": "#166534",
     "exito_suave": "#DCFCE7",
-    "advertencia": "#D97706",
-    "advertencia_hover": "#B45309",
+    "exito_acento": "#16A34A",
+    "advertencia": "#B45309",
+    "advertencia_hover": "#92400E",
     "advertencia_suave": "#FEF3C7",
+    "advertencia_acento": "#F59E0B",
     "peligro": "#B91C1C",
     "peligro_hover": "#991B1B",
     "peligro_suave": "#FEE2E2",
+    "peligro_acento": "#EF4444",
     "neutro": "#57534E",
-    "neutro_suave": "#E7E5E4",
-    "header_bg": "#1C1917",
-    "header_fg": "#FAF7F5",
-    "sidebar_bg": "#FFFFFF",
+    "neutro_suave": "#EDEAE6",
+    "header_bg": "#FFFFFF",
+    "header_fg": "#1C1917",
+    "sidebar_bg": "#FAF9F7",
+    "sidebar_hover": "#F2EFEA",
     "seleccion_bg": "#FFF7ED",
     "seleccion_fg": "#9A3412",
 }
@@ -38,20 +45,24 @@ ESPACIADO: dict[str, int] = {
     "xs": 4,
     "sm": 8,
     "md": 12,
-    "lg": 16,
+    "lg": 18,
     "xl": 24,
 }
 
-FAMILIA_FUENTE = "Segoe UI"
+FAMILIA_FUENTE = "Segoe UI Variable Text"
+FAMILIA_DISPLAY = "Segoe UI Variable Display"
 
 FUENTES: dict[str, tuple[str, int] | tuple[str, int, str]] = {
-    "titulo": (FAMILIA_FUENTE, 16, "bold"),
-    "subtitulo": (FAMILIA_FUENTE, 12, "bold"),
+    "titulo": (FAMILIA_DISPLAY, 17, "bold"),
+    "subtitulo": (FAMILIA_DISPLAY, 12, "bold"),
     "cuerpo": (FAMILIA_FUENTE, 10),
     "cuerpo_negrita": (FAMILIA_FUENTE, 10, "bold"),
     "secundario": (FAMILIA_FUENTE, 9),
-    "badge": (FAMILIA_FUENTE, 9, "bold"),
-    "kpi": (FAMILIA_FUENTE, 18, "bold"),
+    "secundario_negrita": (FAMILIA_FUENTE, 9, "bold"),
+    "badge": (FAMILIA_FUENTE, 8, "bold"),
+    "kpi": (FAMILIA_DISPLAY, 24, "bold"),
+    "nav": (FAMILIA_FUENTE, 10),
+    "nav_activo": (FAMILIA_FUENTE, 10, "bold"),
 }
 
 # Mapa semántico (color_texto, color_fondo) para badges de estados y roles
@@ -59,7 +70,7 @@ COLORES_ESTADO: dict[str, tuple[str, str]] = {
     # Mesas
     "DISPONIBLE": (PALETA["exito"], PALETA["exito_suave"]),
     "OCUPADA": (PALETA["advertencia"], PALETA["advertencia_suave"]),
-    "POR_COBRAR": (PALETA["peligro"], PALETA["advertencia_suave"]),
+    "POR_COBRAR": (PALETA["peligro"], PALETA["peligro_suave"]),
     # Pedidos e ítems
     "REGISTRADO": (PALETA["primario"], PALETA["primario_suave"]),
     "EN_PREPARACION": (PALETA["advertencia"], PALETA["advertencia_suave"]),
@@ -115,10 +126,77 @@ def formatear_moneda(monto: float, simbolo: str = SIMBOLO_MONEDA) -> str:
     return f"{simbolo} {monto:,.2f}"
 
 
+def _resolver_tipografias(root: tk.Tk) -> None:
+    """Verifica disponibilidad de fuentes modernas y aplica respaldo seguro si falta alguna."""
+    global FAMILIA_FUENTE, FAMILIA_DISPLAY
+    try:
+        disponibles = set(tkfont.families(root))
+    except tk.TclError:
+        return
+
+    candidatas_texto = (
+        "Segoe UI Variable Text",
+        "Inter",
+        "Roboto",
+        "Open Sans",
+        "Lato",
+        "Segoe UI",
+        "Arial",
+    )
+    candidatas_display = (
+        "Segoe UI Variable Display",
+        "Inter",
+        "Roboto",
+        "Open Sans",
+        "Lato",
+        "Segoe UI",
+        "Arial",
+    )
+    texto = next((f for f in candidatas_texto if f in disponibles), "Segoe UI")
+    display = next((f for f in candidatas_display if f in disponibles), texto)
+
+    FAMILIA_FUENTE = texto
+    FAMILIA_DISPLAY = display
+
+    FUENTES.update(
+        {
+            "titulo": (display, 17, "bold"),
+            "subtitulo": (display, 12, "bold"),
+            "cuerpo": (texto, 10),
+            "cuerpo_negrita": (texto, 10, "bold"),
+            "secundario": (texto, 9),
+            "secundario_negrita": (texto, 9, "bold"),
+            "badge": (texto, 8, "bold"),
+            "kpi": (display, 24, "bold"),
+            "nav": (texto, 10),
+            "nav_activo": (texto, 10, "bold"),
+        }
+    )
+
+
+_FUENTES_TK: dict[str, tkfont.Font] = {}
+
+
+def _crear_fuente_tk(
+    root: tk.Tk,
+    clave: str,
+    spec: tuple[str, int] | tuple[str, int, str],
+) -> tkfont.Font:
+    familia = spec[0]
+    tamano = spec[1]
+    peso = "bold" if len(spec) > 2 and spec[2] == "bold" else "normal"
+    fuente = tkfont.Font(root=root, family=familia, size=tamano, weight=peso)
+    _FUENTES_TK[clave] = fuente
+    return fuente
+
+
 def aplicar_tema(root: tk.Tk) -> ttk.Style:
     """Aplica la paleta cromática y estilos ttk globales a la ventana raíz."""
+    _resolver_tipografias(root)
+    f = {clave: _crear_fuente_tk(root, clave, spec) for clave, spec in FUENTES.items()}
+
     root.configure(bg=PALETA["fondo"])
-    root.option_add("*Font", FUENTES["cuerpo"])
+    root.option_add("*Font", f["cuerpo"])
 
     estilo = ttk.Style(root)
     if "clam" in estilo.theme_names():
@@ -137,79 +215,79 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
         "TLabel",
         background=PALETA["fondo"],
         foreground=PALETA["texto"],
-        font=FUENTES["cuerpo"],
+        font=f["cuerpo"],
     )
     estilo.configure(
         "Card.TLabel",
         background=PALETA["superficie"],
         foreground=PALETA["texto"],
-        font=FUENTES["cuerpo"],
+        font=f["cuerpo"],
     )
     estilo.configure(
         "CardBold.TLabel",
         background=PALETA["superficie"],
         foreground=PALETA["texto"],
-        font=FUENTES["cuerpo_negrita"],
+        font=f["cuerpo_negrita"],
     )
     estilo.configure(
         "CardSecundario.TLabel",
         background=PALETA["superficie"],
         foreground=PALETA["texto_secundario"],
-        font=FUENTES["secundario"],
+        font=f["secundario"],
     )
     estilo.configure(
         "Titulo.TLabel",
         background=PALETA["fondo"],
         foreground=PALETA["texto"],
-        font=FUENTES["titulo"],
+        font=f["titulo"],
     )
     estilo.configure(
         "CardTitulo.TLabel",
         background=PALETA["superficie"],
         foreground=PALETA["texto"],
-        font=FUENTES["titulo"],
+        font=f["titulo"],
     )
     estilo.configure(
         "Subtitulo.TLabel",
         background=PALETA["fondo"],
         foreground=PALETA["texto"],
-        font=FUENTES["subtitulo"],
+        font=f["subtitulo"],
     )
     estilo.configure(
         "CardSubtitulo.TLabel",
         background=PALETA["superficie"],
         foreground=PALETA["texto"],
-        font=FUENTES["subtitulo"],
+        font=f["subtitulo"],
     )
     estilo.configure(
         "Secundario.TLabel",
         background=PALETA["fondo"],
         foreground=PALETA["texto_secundario"],
-        font=FUENTES["secundario"],
+        font=f["secundario"],
     )
     estilo.configure(
         "HeaderTitulo.TLabel",
         background=PALETA["header_bg"],
         foreground=PALETA["header_fg"],
-        font=FUENTES["subtitulo"],
+        font=f["subtitulo"],
     )
     estilo.configure(
         "HeaderTexto.TLabel",
         background=PALETA["header_bg"],
-        foreground="#D6D3D1",
-        font=FUENTES["cuerpo"],
+        foreground=PALETA["texto_secundario"],
+        font=f["cuerpo"],
     )
     estilo.configure(
         "KPIValor.TLabel",
         background=PALETA["superficie"],
         foreground=PALETA["texto"],
-        font=FUENTES["kpi"],
+        font=f["kpi"],
     )
 
     # Botones semánticos
     estilo.configure(
         "TButton",
-        font=FUENTES["cuerpo_negrita"],
+        font=f["cuerpo_negrita"],
         padding=(12, 6),
         borderwidth=1,
         relief="flat",
@@ -346,7 +424,7 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
         "TCheckbutton",
         background=PALETA["superficie"],
         foreground=PALETA["texto"],
-        font=FUENTES["cuerpo"],
+        font=f["cuerpo"],
     )
 
     # Notebook
@@ -355,7 +433,7 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
         "TNotebook.Tab",
         background=PALETA["neutro_suave"],
         foreground=PALETA["texto"],
-        font=FUENTES["cuerpo_negrita"],
+        font=f["cuerpo_negrita"],
         padding=(14, 8),
     )
     estilo.map(
@@ -372,13 +450,13 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
         foreground=PALETA["texto"],
         bordercolor=PALETA["borde"],
         rowheight=28,
-        font=FUENTES["cuerpo"],
+        font=f["cuerpo"],
     )
     estilo.configure(
         "Treeview.Heading",
         background=PALETA["superficie_alt"],
         foreground=PALETA["texto"],
-        font=FUENTES["cuerpo_negrita"],
+        font=f["cuerpo_negrita"],
         relief="flat",
         padding=(8, 6),
     )
