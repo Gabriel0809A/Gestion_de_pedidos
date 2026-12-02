@@ -7,31 +7,31 @@ from tkinter import ttk
 
 
 PALETA: dict[str, str] = {
-    "fondo": "#F5F7FA",
+    "fondo": "#FAF7F5",
     "superficie": "#FFFFFF",
-    "superficie_alt": "#F9FAFB",
-    "borde": "#DCE1E7",
-    "texto": "#1F2937",
-    "texto_secundario": "#6B7280",
-    "primario": "#1D4ED8",
-    "primario_hover": "#1E40AF",
-    "primario_suave": "#DBEAFE",
+    "superficie_alt": "#F5F0EC",
+    "borde": "#E7DFD8",
+    "texto": "#1C1917",
+    "texto_secundario": "#78716C",
+    "primario": "#C2410C",
+    "primario_hover": "#9A3412",
+    "primario_suave": "#FFEDD5",
     "exito": "#15803D",
     "exito_hover": "#166534",
     "exito_suave": "#DCFCE7",
-    "advertencia": "#B45309",
-    "advertencia_hover": "#92400E",
+    "advertencia": "#D97706",
+    "advertencia_hover": "#B45309",
     "advertencia_suave": "#FEF3C7",
     "peligro": "#B91C1C",
     "peligro_hover": "#991B1B",
     "peligro_suave": "#FEE2E2",
-    "neutro": "#4B5563",
-    "neutro_suave": "#E5E7EB",
-    "header_bg": "#1E293B",
-    "header_fg": "#F8FAFC",
+    "neutro": "#57534E",
+    "neutro_suave": "#E7E5E4",
+    "header_bg": "#1C1917",
+    "header_fg": "#FAF7F5",
     "sidebar_bg": "#FFFFFF",
-    "seleccion_bg": "#EFF6FF",
-    "seleccion_fg": "#1E3A8A",
+    "seleccion_bg": "#FFF7ED",
+    "seleccion_fg": "#9A3412",
 }
 
 ESPACIADO: dict[str, int] = {
@@ -196,7 +196,7 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
     estilo.configure(
         "HeaderTexto.TLabel",
         background=PALETA["header_bg"],
-        foreground="#CBD5E1",
+        foreground="#D6D3D1",
         font=FUENTES["cuerpo"],
     )
     estilo.configure(
@@ -269,6 +269,24 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
         "Danger.TButton",
         background=[
             ("active", PALETA["peligro_hover"]),
+            ("disabled", PALETA["neutro_suave"]),
+        ],
+        foreground=[("disabled", PALETA["texto_secundario"])],
+    )
+
+    estilo.configure(
+        "LoginPrimary.TButton",
+        background=PALETA["primario"],
+        foreground="#FFFFFF",
+        bordercolor=PALETA["primario"],
+        font=(FAMILIA_FUENTE, 11, "bold"),
+        padding=(16, 10),
+        borderwidth=0,
+    )
+    estilo.map(
+        "LoginPrimary.TButton",
+        background=[
+            ("active", PALETA["primario_hover"]),
             ("disabled", PALETA["neutro_suave"]),
         ],
         foreground=[("disabled", PALETA["texto_secundario"])],
@@ -409,9 +427,9 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
         estilo.configure(
             orientacion,
             troughcolor=PALETA["superficie_alt"],
-            background="#CBD5E1",
-            darkcolor="#CBD5E1",
-            lightcolor="#CBD5E1",
+            background="#D6D3D1",
+            darkcolor="#D6D3D1",
+            lightcolor="#D6D3D1",
             bordercolor=PALETA["superficie_alt"],
             gripcount=0,
             borderwidth=0,
@@ -421,17 +439,17 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
         estilo.map(
             orientacion,
             background=[
-                ("pressed", "#64748B"),
-                ("active", "#94A3B8"),
+                ("pressed", "#78716C"),
+                ("active", "#A8A29E"),
                 ("disabled", PALETA["superficie_alt"]),
             ],
             darkcolor=[
-                ("pressed", "#64748B"),
-                ("active", "#94A3B8"),
+                ("pressed", "#78716C"),
+                ("active", "#A8A29E"),
             ],
             lightcolor=[
-                ("pressed", "#64748B"),
-                ("active", "#94A3B8"),
+                ("pressed", "#78716C"),
+                ("active", "#A8A29E"),
             ],
         )
 
