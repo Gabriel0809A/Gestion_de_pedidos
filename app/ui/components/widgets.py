@@ -122,21 +122,26 @@ class RoundedCard(tk.Canvas):
         acento_superior: str | None = None,
         alto_acento: int = 4,
         sombra: bool = True,
+        expandir_body: bool = False,
     ) -> None:
-        super().__init__(
-            parent,
-            bg=bg_padre,
-            highlightthickness=0,
-            bd=0,
-        )
+        kwargs_canvas: dict[str, Any] = {
+            "bg": bg_padre,
+            "highlightthickness": 0,
+            "bd": 0,
+        }
+        if expandir_body:
+            kwargs_canvas["height"] = 1
+        super().__init__(parent, **kwargs_canvas)
         self._padding = padding
         self._radio = radio
         self._bg_padre = bg_padre
         self._bg_card = bg_card
         self._borde = borde
+        self._grosor_borde = 1.0
         self._acento_superior = acento_superior
         self._alto_acento = alto_acento if acento_superior else 0
         self._sombra = sombra
+        self._expandir_body = expandir_body
         self._margen = 6 if sombra else 0
 
         self._img_bg: Any = None
@@ -153,7 +158,8 @@ class RoundedCard(tk.Canvas):
             anchor="nw",
         )
 
-        self.body.bind("<Configure>", self._al_cambiar_contenido)
+        if not expandir_body:
+            self.body.bind("<Configure>", self._al_cambiar_contenido)
         self.bind("<Configure>", self._al_redimensionar)
 
     def _al_cambiar_contenido(self, _event: tk.Event | None = None) -> None:
@@ -175,7 +181,13 @@ class RoundedCard(tk.Canvas):
             return
 
         ancho_body = max(20, w - (self._margen + self._padding) * 2)
-        self.itemconfigure(self._win_id, width=ancho_body)
+        if self._expandir_body:
+            alto_body = max(
+                20, h - (self._margen + self._padding) * 2 - self._alto_acento
+            )
+            self.itemconfigure(self._win_id, width=ancho_body, height=alto_body)
+        else:
+            self.itemconfigure(self._win_id, width=ancho_body)
 
         if (w, h) == self._ultimo_tamano:
             return
@@ -186,6 +198,15 @@ class RoundedCard(tk.Canvas):
             except tk.TclError:
                 pass
         self._job_redibujo = self.after_idle(self._dibujar_fondo)
+
+    def establecer_borde(self, borde: str, grosor: float = 1.0) -> None:
+        """Actualiza el color y grosor del borde redondeado (ej. estado de foco activo)."""
+        if borde == self._borde and grosor == self._grosor_borde:
+            return
+        self._borde = borde
+        self._grosor_borde = grosor
+        self._ultimo_tamano = (0, 0)
+        self._dibujar_fondo()
 
     def _dibujar_fondo(self) -> None:
         self._job_redibujo = None
@@ -204,7 +225,7 @@ class RoundedCard(tk.Canvas):
                 radio=self._radio,
                 fill=self._bg_card,
                 outline=self._borde,
-                outline_width=1.0,
+                outline_width=self._grosor_borde,
                 bg=self._bg_padre,
                 acento_superior=self._acento_superior,
                 alto_acento=self._alto_acento,
@@ -460,6 +481,20 @@ class PillButton(tk.Canvas):
             "#FFFFFF",
             None,
         ),
+        "danger": (
+            PALETA["peligro"],
+            PALETA["peligro_hover"],
+            "#7F1D1D",
+            "#FFFFFF",
+            None,
+        ),
+        "danger_soft": (
+            PALETA["peligro_suave"],
+            "#FECACA",
+            "#FCA5A5",
+            PALETA["peligro"],
+            None,
+        ),
         "ghost": (
             PALETA["superficie"],
             PALETA["superficie_alt"],
@@ -496,6 +531,7 @@ class PillButton(tk.Canvas):
         self._bg_padre = bg_padre
         self._altura = altura
         self._radio = radio
+        self._pad_x = pad_x
         self._icono_nombre = icono
         self._icono_derecha = icono_derecha
         self._color_actual = bg
@@ -595,6 +631,16 @@ class PillButton(tk.Canvas):
                 font=fuente,
             )
 
+    def establecer_texto(self, nuevo_texto: str) -> None:
+        if nuevo_texto == self._texto:
+            return
+        self._texto = nuevo_texto
+        ancho_txt = _medir_texto(nuevo_texto, (FAMILIA_FUENTE, 9, "bold"))
+        espacio_icono = 19 if self._icono_nombre else 0
+        ancho = max(56, ancho_txt + self._pad_x * 2 + espacio_icono)
+        self.configure(width=ancho)
+        self._redibujar()
+
     def _al_entrar(self, _e: tk.Event) -> None:
         self._color_actual = self._bg_hover
         self._redibujar()
@@ -616,7 +662,7 @@ class PillButton(tk.Canvas):
 
 
 class ModernDropdown(tk.Canvas):
-    """Selector desplegable estilizado y redondeado para filtros modernos."""
+    """Selector desplegable estilizado y redondeado para filtros y combos modernos."""
 
     def __init__(
         self,
@@ -628,6 +674,7 @@ class ModernDropdown(tk.Canvas):
         ancho: int = 196,
         altura: int = 36,
         bg_padre: str = PALETA["fondo"],
+        icono_izq: str | None = "filter",
     ) -> None:
         super().__init__(
             parent,
@@ -638,7 +685,7 @@ class ModernDropdown(tk.Canvas):
             bd=0,
             cursor="hand2",
         )
-        self._opciones = opciones
+        self._opciones = list(opciones)
         self._mapa_etiquetas = dict(opciones)
         self._valor = valor_inicial
         self._al_cambiar = al_cambiar
@@ -649,8 +696,12 @@ class ModernDropdown(tk.Canvas):
         self._abierto = False
         self._popup: tk.Toplevel | None = None
         self._img_bg: Any = None
-        self._img_filtro = obtener_icono_outline(
-            "filter", color=PALETA["texto_secundario"], tamano=14, grosor=1.7
+        self._img_izq = (
+            obtener_icono_outline(
+                icono_izq, color=PALETA["texto_secundario"], tamano=14, grosor=1.7
+            )
+            if icono_izq
+            else None
         )
         self._img_chevron = obtener_icono_outline(
             "chevron_down", color=PALETA["texto_secundario"], tamano=14, grosor=1.8
@@ -658,6 +709,7 @@ class ModernDropdown(tk.Canvas):
 
         self._redibujar()
 
+        self.bind("<Configure>", lambda _e: self._redibujar())
         self.bind("<Enter>", self._al_entrar)
         self.bind("<Leave>", self._al_salir)
         self.bind("<Button-1>", self._alternar_menu)
@@ -665,8 +717,26 @@ class ModernDropdown(tk.Canvas):
     def obtener_valor(self) -> str:
         return self._valor
 
+    def actualizar_opciones(
+        self,
+        opciones: list[tuple[str, str]],
+        valor_actual: str | None = None,
+    ) -> None:
+        self._opciones = list(opciones)
+        self._mapa_etiquetas = dict(opciones)
+        if valor_actual is not None:
+            self._valor = valor_actual
+        elif self._valor not in self._mapa_etiquetas and self._opciones:
+            self._valor = self._opciones[0][0]
+        self._redibujar()
+
+    def _ancho_actual(self) -> int:
+        real = self.winfo_width()
+        return real if real > 20 else self._ancho
+
     def _redibujar(self) -> None:
-        w, h = self._ancho, self._altura
+        w = self._ancho_actual()
+        h = self._altura
         self.delete("all")
         borde = PALETA["primario"] if (self._abierto or self._hover) else PALETA["borde"]
 
@@ -684,12 +754,14 @@ class ModernDropdown(tk.Canvas):
         else:
             self.create_rectangle(1, 1, w - 1, h - 1, fill=PALETA["superficie"], outline=borde)
 
-        if self._img_filtro is not None:
-            self.create_image(16, h // 2, image=self._img_filtro, anchor="center")
+        x_texto = 12
+        if self._img_izq is not None:
+            self.create_image(16, h // 2, image=self._img_izq, anchor="center")
+            x_texto = 32
 
         etiqueta = self._mapa_etiquetas.get(self._valor, self._valor)
         self.create_text(
-            32,
+            x_texto,
             h // 2,
             text=etiqueta,
             fill=PALETA["texto"],
@@ -712,20 +784,26 @@ class ModernDropdown(tk.Canvas):
         if self._popup is not None and self._popup.winfo_exists():
             self._cerrar_menu()
             return
+        if not self._opciones:
+            return
         self._abrir_menu()
 
     def _abrir_menu(self) -> None:
         self._abierto = True
         self._redibujar()
 
+        w = self._ancho_actual()
         x = self.winfo_rootx()
         y = self.winfo_rooty() + self._altura + 4
+        alto_popup = min(320, len(self._opciones) * 34 + 10)
 
         popup = tk.Toplevel(self)
         popup.wm_overrideredirect(True)
         popup.configure(bg=PALETA["borde"])
-        popup.geometry(f"{self._ancho}x{len(self._opciones) * 34 + 10}+{x}+{y}")
+        popup.geometry(f"{w}x{alto_popup}+{x}+{y}")
         popup.transient(self.winfo_toplevel())
+        popup.attributes("-topmost", True)
+        popup.lift()
 
         contenedor = tk.Frame(popup, bg=PALETA["superficie"], padx=4, pady=4)
         contenedor.pack(fill="both", expand=True, padx=1, pady=1)
@@ -762,17 +840,39 @@ class ModernDropdown(tk.Canvas):
             )
             lbl.bind("<Button-1>", lambda _ev, c=clave: self._seleccionar(c))
 
-        popup.bind("<FocusOut>", lambda _ev: self.after(60, self._cerrar_menu))
+        def _clic_fuera(ev: tk.Event) -> None:
+            if not popup.winfo_exists():
+                return
+            px, py = popup.winfo_rootx(), popup.winfo_rooty()
+            pw, ph = popup.winfo_width(), popup.winfo_height()
+            if not (px <= ev.x_root <= px + pw and py <= ev.y_root <= py + ph):
+                self._cerrar_menu()
+
+        popup.bind("<Button-1>", _clic_fuera)
         popup.bind("<Escape>", lambda _ev: self._cerrar_menu())
+        popup.update_idletasks()
+        popup.grab_set()
         popup.focus_set()
         self._popup = popup
 
     def _cerrar_menu(self) -> None:
-        if self._popup is not None and self._popup.winfo_exists():
+        hubo_popup = self._popup is not None and self._popup.winfo_exists()
+        if hubo_popup and self._popup is not None:
+            try:
+                self._popup.grab_release()
+            except tk.TclError:
+                pass
             self._popup.destroy()
         self._popup = None
         self._abierto = False
         self._redibujar()
+        if hubo_popup:
+            try:
+                top = self.winfo_toplevel()
+                if top.winfo_exists():
+                    top.focus_force()
+            except tk.TclError:
+                pass
 
     def _seleccionar(self, clave: str) -> None:
         self._cerrar_menu()
@@ -780,6 +880,176 @@ class ModernDropdown(tk.Canvas):
             self._valor = clave
             self._redibujar()
             self._al_cambiar(clave)
+
+
+class ModernEntry(tk.Canvas):
+    """Campo de texto moderno con borde redondeado, placeholder e icono opcional."""
+
+    def __init__(
+        self,
+        parent: tk.Misc,
+        *,
+        placeholder: str = "",
+        icono: str | None = None,
+        es_clave: bool = False,
+        altura: int = 34,
+        radio: int = 9,
+        bg_padre: str = PALETA["superficie"],
+        al_escribir: Callable[[str], None] | None = None,
+        al_enter: Callable[[], None] | None = None,
+    ) -> None:
+        super().__init__(
+            parent,
+            height=altura,
+            bg=bg_padre,
+            highlightthickness=0,
+            bd=0,
+            cursor="xterm",
+        )
+        self._placeholder = placeholder
+        self._es_clave = es_clave
+        self._altura = altura
+        self._radio = radio
+        self._bg_padre = bg_padre
+        self._al_escribir = al_escribir
+        self._enfocado = False
+        self._placeholder_activo = False
+        self._var = tk.StringVar()
+        self._img_bg: Any = None
+        self._bg_id: int | None = None
+        self._img_ico = (
+            obtener_icono_outline(
+                icono, color=PALETA["texto_terciario"], tamano=14, grosor=1.7
+            )
+            if icono
+            else None
+        )
+        self._ico_id: int | None = None
+
+        self._entry = tk.Entry(
+            self,
+            textvariable=self._var,
+            font=(FAMILIA_FUENTE, 9),
+            bg=PALETA["superficie"],
+            fg=PALETA["texto"],
+            insertbackground=PALETA["primario"],
+            relief="flat",
+            bd=0,
+        )
+        self._entry_win = self.create_window(
+            12,
+            altura // 2,
+            window=self._entry,
+            anchor="w",
+            height=max(20, altura - 6),
+        )
+
+        self._entry.bind("<FocusIn>", self._al_enfocar)
+        self._entry.bind("<FocusOut>", self._al_desenfocar)
+        self._entry.bind("<Button-1>", self._enfocar_seguro, add="+")
+        if al_escribir is not None:
+            self._entry.bind("<KeyRelease>", lambda _e: al_escribir(self.obtener_valor()))
+        if al_enter is not None:
+            self._entry.bind("<Return>", lambda _e: al_enter())
+
+        self.bind("<Configure>", self._redibujar)
+        self.bind("<Button-1>", self._enfocar_seguro)
+
+        self._aplicar_placeholder()
+
+    def _enfocar_seguro(self, _e: tk.Event | None = None) -> None:
+        try:
+            if self.focus_displayof() is None:
+                self.winfo_toplevel().focus_force()
+            self._entry.focus_set()
+        except tk.TclError:
+            pass
+
+    def _redibujar(self, event: tk.Event | None = None) -> None:
+        w = event.width if event is not None else self.winfo_width()
+        h = self._altura
+        if w < 20:
+            return
+
+        borde = PALETA["primario"] if self._enfocado else PALETA["borde"]
+        grosor = 1.4 if self._enfocado else 1.0
+
+        if TIENE_PIL:
+            self._img_bg = render_rect_redondeado(
+                w,
+                h,
+                radio=self._radio,
+                fill=PALETA["superficie"],
+                outline=borde,
+                outline_width=grosor,
+                bg=self._bg_padre,
+            )
+            if self._bg_id is None:
+                self._bg_id = self.create_image(0, 0, image=self._img_bg, anchor="nw")
+            else:
+                self.itemconfigure(self._bg_id, image=self._img_bg)
+        else:
+            if self._bg_id is None:
+                self._bg_id = self.create_rectangle(
+                    1, 1, w - 1, h - 1, fill=PALETA["superficie"], outline=borde
+                )
+            else:
+                self.coords(self._bg_id, 1, 1, w - 1, h - 1)
+                self.itemconfigure(self._bg_id, outline=borde)
+        self.tag_lower(self._bg_id)
+
+        x_entry = 12
+        if self._img_ico is not None:
+            if self._ico_id is None:
+                self._ico_id = self.create_image(16, h // 2, image=self._img_ico, anchor="center")
+            else:
+                self.coords(self._ico_id, 16, h // 2)
+            x_entry = 32
+
+        ancho_entry = max(40, w - x_entry - 12)
+        self.coords(self._entry_win, x_entry, h // 2)
+        self.itemconfigure(self._entry_win, width=ancho_entry)
+
+    def _aplicar_placeholder(self) -> None:
+        if self._placeholder and not self._var.get():
+            self._placeholder_activo = True
+            self._entry.configure(show="", fg=PALETA["texto_terciario"])
+            self._var.set(self._placeholder)
+
+    def _limpiar_placeholder(self) -> None:
+        if self._placeholder_activo:
+            self._placeholder_activo = False
+            self._var.set("")
+            self._entry.configure(
+                fg=PALETA["texto"],
+                show="•" if self._es_clave else "",
+            )
+
+    def _al_enfocar(self, _e: tk.Event) -> None:
+        self._enfocado = True
+        self._limpiar_placeholder()
+        self._redibujar()
+
+    def _al_desenfocar(self, _e: tk.Event) -> None:
+        self._enfocado = False
+        if not self._var.get():
+            self._aplicar_placeholder()
+        self._redibujar()
+
+    def obtener_valor(self) -> str:
+        if self._placeholder_activo:
+            return ""
+        return self._var.get()
+
+    def establecer_valor(self, valor: str) -> None:
+        self._placeholder_activo = False
+        self._var.set(valor)
+        if valor:
+            self._entry.configure(fg=PALETA["texto"], show="•" if self._es_clave else "")
+        elif not self._enfocado:
+            self._aplicar_placeholder()
+        else:
+            self._entry.configure(fg=PALETA["texto"], show="•" if self._es_clave else "")
 
 
 class AutoHideScrollbar(ttk.Scrollbar):

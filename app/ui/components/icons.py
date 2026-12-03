@@ -355,6 +355,20 @@ def obtener_icono_outline(
         line(5.5, 5.5, 5.5, 10.0)
         line(5.5, 10.0, 10.0, 10.0)
 
+    elif nombre == "search":
+        ellipse(4.5, 4.5, 16.5, 16.5)
+        line(15.2, 15.2, 20.0, 20.0)
+
+    elif nombre == "trash":
+        line(4.5, 6.5, 19.5, 6.5)
+        rrect(9.0, 3.5, 15.0, 6.5, 1.0)
+        rrect(6.5, 6.5, 17.5, 20.0, 1.8)
+        line(10.0, 10.5, 10.0, 16.5)
+        line(14.0, 10.5, 14.0, 16.5)
+
+    elif nombre == "minus":
+        line(5.5, 12.0, 18.5, 12.0)
+
     else:
         # Respaldo: círculo simple
         ellipse(5.0, 5.0, 19.0, 19.0)

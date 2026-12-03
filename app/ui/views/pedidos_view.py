@@ -1,4 +1,4 @@
-"""Vista modular de Toma y Seguimiento de Pedidos."""
+"""Vista modular de Toma y Seguimiento de Pedidos con diseño moderno tipo POS."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Any
 
-from app.domain.enums import EstadoItemPedido, EstadoMesa, EventoDominio, RolUsuario
+from app.domain.enums import EstadoItemPedido, EventoDominio, RolUsuario
 from app.domain.models import Categoria, DetallePedido, Mesa, Pedido, Plato, SesionActiva
 from app.ui.app_controller import AppController
 from app.ui.components.dialogs import (
@@ -14,9 +14,115 @@ from app.ui.components.dialogs import (
     mostrar_advertencia,
     solicitar_motivo,
 )
+from app.ui.components.icons import (
+    TIENE_PIL,
+    obtener_icono_outline,
+    render_circulo_badge,
+    render_rect_redondeado,
+)
 from app.ui.components.sortable_table import ColumnaTabla, SortableTable
-from app.ui.components.widgets import CardFrame, SectionHeader, StatusBadge
-from app.ui.theme import ESPACIADO, PALETA, formatear_moneda, obtener_etiqueta_estado
+from app.ui.components.widgets import (
+    ModernDropdown,
+    ModernEntry,
+    PillButton,
+    RoundedCard,
+    SectionHeader,
+    StatusBadge,
+)
+from app.ui.theme import (
+    ESPACIADO,
+    FAMILIA_DISPLAY,
+    FAMILIA_FUENTE,
+    PALETA,
+    formatear_moneda,
+    obtener_etiqueta_estado,
+)
+
+
+class _CantidadStepper(tk.Canvas):
+    """Control compacto redondeado (- 1 +) para seleccionar cantidad de platos."""
+
+    def __init__(self, parent: tk.Misc, *, bg: str = PALETA["superficie"]) -> None:
+        super().__init__(
+            parent,
+            width=92,
+            height=32,
+            bg=bg,
+            highlightthickness=0,
+            bd=0,
+        )
+        self._var = tk.StringVar(value="1")
+        self._img_bg: Any = None
+
+        if TIENE_PIL:
+            self._img_bg = render_rect_redondeado(
+                92,
+                32,
+                radio=8,
+                fill=PALETA["superficie_alt"],
+                outline=PALETA["borde"],
+                outline_width=1.0,
+                bg=bg,
+            )
+            self.create_image(0, 0, image=self._img_bg, anchor="nw")
+        else:
+            self.create_rectangle(1, 1, 91, 31, fill=PALETA["superficie_alt"], outline=PALETA["borde"])
+
+        btn_menos = tk.Label(
+            self,
+            text="−",
+            bg=PALETA["superficie_alt"],
+            fg=PALETA["texto"],
+            font=(FAMILIA_FUENTE, 11, "bold"),
+            width=2,
+            cursor="hand2",
+        )
+        btn_menos.bind("<Button-1>", lambda _e: self._ajustar(-1))
+        btn_menos.bind("<Enter>", lambda _e: btn_menos.configure(fg=PALETA["primario"]))
+        btn_menos.bind("<Leave>", lambda _e: btn_menos.configure(fg=PALETA["texto"]))
+        self.create_window(15, 16, window=btn_menos, anchor="center")
+
+        self._entry = tk.Entry(
+            self,
+            textvariable=self._var,
+            width=3,
+            justify="center",
+            bg=PALETA["superficie"],
+            fg=PALETA["texto"],
+            font=(FAMILIA_FUENTE, 9, "bold"),
+            relief="flat",
+            bd=0,
+            insertbackground=PALETA["primario"],
+        )
+        self.create_window(46, 16, window=self._entry, anchor="center", width=34, height=24)
+
+        btn_mas = tk.Label(
+            self,
+            text="+",
+            bg=PALETA["superficie_alt"],
+            fg=PALETA["texto"],
+            font=(FAMILIA_FUENTE, 11, "bold"),
+            width=2,
+            cursor="hand2",
+        )
+        btn_mas.bind("<Button-1>", lambda _e: self._ajustar(1))
+        btn_mas.bind("<Enter>", lambda _e: btn_mas.configure(fg=PALETA["primario"]))
+        btn_mas.bind("<Leave>", lambda _e: btn_mas.configure(fg=PALETA["texto"]))
+        self.create_window(77, 16, window=btn_mas, anchor="center")
+
+    def _ajustar(self, delta: int) -> None:
+        try:
+            actual = int(self._var.get().strip())
+        except ValueError:
+            actual = 1
+        nuevo = max(1, min(99, actual + delta))
+        self._var.set(str(nuevo))
+
+    def obtener_texto(self) -> str:
+        return self._var.get().strip()
+
+    def reiniciar(self) -> None:
+        self._var.set("1")
 
 
 class PedidosView(ttk.Frame):
@@ -40,237 +146,495 @@ class PedidosView(ttk.Frame):
         self._platos: list[Plato] = []
         self._pedido_actual: Pedido | None = None
         self._detalles_actuales: list[DetallePedido] = []
+        self._categoria_activa = "Todas"
+        self._botones_cat: dict[str, tk.Label] = {}
+        self._refs_img: list[Any] = []
 
-        self._mesa_combo_var = tk.StringVar()
-        self._cat_combo_var = tk.StringVar(value="Todas")
-        self._busqueda_var = tk.StringVar()
-        self._cantidad_var = tk.StringVar(value="1")
-        self._notas_var = tk.StringVar()
-        self._obs_pedido_var = tk.StringVar()
-        self._feedback_var = tk.StringVar()
+        self._conteo_platos_var = tk.StringVar(value="")
+        self._feedback_var = tk.StringVar(value="")
+        self._subtotal_var = tk.StringVar(value="S/ 0.00")
+        self._descuento_var = tk.StringVar(value="S/ 0.00")
+        self._total_var = tk.StringVar(value="S/ 0.00")
 
         self._construir_ui()
         self.refrescar()
+
+    def _crear_icono_cabecera(
+        self,
+        parent: tk.Misc,
+        nombre_icono: str,
+        *,
+        color: str = PALETA["primario"],
+        fondo: str = PALETA["primario_suave"],
+    ) -> tk.Canvas:
+        c = tk.Canvas(
+            parent,
+            width=32,
+            height=32,
+            bg=PALETA["superficie"],
+            highlightthickness=0,
+            bd=0,
+        )
+        if TIENE_PIL:
+            circ = render_circulo_badge(
+                32, fill=fondo, bg=PALETA["superficie"]
+            )
+            ico = obtener_icono_outline(nombre_icono, color=color, tamano=16, grosor=1.75)
+            self._refs_img.append(circ)
+            c.create_image(0, 0, image=circ, anchor="nw")
+            if ico is not None:
+                c.create_image(16, 16, image=ico, anchor="center")
+        else:
+            c.create_oval(2, 2, 30, 30, fill=fondo, outline="")
+        return c
 
     def _construir_ui(self) -> None:
         self.columnconfigure(0, weight=5)
         self.columnconfigure(1, weight=6)
         self.rowconfigure(1, weight=1)
 
+        # Cabecera principal de la vista
         header = SectionHeader(
             self,
             titulo="Toma y Seguimiento de Pedidos",
             subtitulo="Seleccione una mesa, agregue platos de la carta y gestione sus ítems",
         )
         header.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, ESPACIADO["md"]))
-        ttk.Button(
+
+        PillButton(
             header.acciones,
-            text="Actualizar",
-            style="Secondary.TButton",
+            texto="Actualizar",
+            icono="refresh",
+            variante="secondary",
+            altura=34,
+            radio=9,
+            pad_x=14,
+            bg_padre=PALETA["fondo"],
             command=self.refrescar,
         ).pack(side="right")
 
         # --------------------------------------------------------------
-        # Panel izquierdo: selección de mesa y carta de platos
+        # Panel izquierdo: Mesa y Carta Disponible
         # --------------------------------------------------------------
-        izq = CardFrame(self, titulo="1. Mesa y Carta Disponible")
-        izq.grid(row=1, column=0, sticky="nsew", padx=(0, ESPACIADO["sm"]))
+        izq = RoundedCard(
+            self,
+            padding=16,
+            radio=14,
+            bg_padre=PALETA["fondo"],
+            bg_card=PALETA["superficie"],
+            borde=PALETA["borde"],
+            sombra=True,
+            expandir_body=True,
+        )
+        izq.grid(row=1, column=0, sticky="nsew", padx=(0, 8))
         izq.body.columnconfigure(0, weight=1)
-        izq.body.rowconfigure(3, weight=1)
+        izq.body.rowconfigure(4, weight=1)
 
-        fila_mesa = ttk.Frame(izq.body, style="Card.TFrame")
-        fila_mesa.grid(row=1, column=0, sticky="ew", pady=(0, ESPACIADO["sm"]))
+        # Cabecera panel izquierdo
+        cab_izq = tk.Frame(izq.body, bg=PALETA["superficie"])
+        cab_izq.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+
+        self._crear_icono_cabecera(cab_izq, "menu").pack(side="left", padx=(0, 10))
+        tk.Label(
+            cab_izq,
+            text="Mesa y Carta Disponible",
+            bg=PALETA["superficie"],
+            fg=PALETA["texto"],
+            font=(FAMILIA_DISPLAY, 12, "bold"),
+            anchor="w",
+        ).pack(side="left")
+
+        tk.Label(
+            cab_izq,
+            textvariable=self._conteo_platos_var,
+            bg=PALETA["superficie"],
+            fg=PALETA["texto_secundario"],
+            font=(FAMILIA_FUENTE, 9),
+        ).pack(side="right")
+
+        # Selector de Mesa moderno
+        fila_mesa = tk.Frame(izq.body, bg=PALETA["superficie"])
+        fila_mesa.grid(row=1, column=0, sticky="ew", pady=(0, 10))
         fila_mesa.columnconfigure(1, weight=1)
 
-        ttk.Label(fila_mesa, text="Mesa:", style="CardBold.TLabel").grid(
-            row=0, column=0, sticky="w", padx=(0, ESPACIADO["sm"])
-        )
-        self._combo_mesa = ttk.Combobox(
+        tk.Label(
             fila_mesa,
-            textvariable=self._mesa_combo_var,
-            state="readonly",
-        )
-        self._combo_mesa.grid(row=0, column=1, sticky="ew")
-        self._combo_mesa.bind("<<ComboboxSelected>>", self._al_cambiar_mesa)
+            text="Mesa",
+            bg=PALETA["superficie"],
+            fg=PALETA["texto_secundario"],
+            font=(FAMILIA_FUENTE, 9, "bold"),
+        ).grid(row=0, column=0, sticky="w", padx=(0, 10))
 
-        filtros = ttk.Frame(izq.body, style="Card.TFrame")
-        filtros.grid(row=2, column=0, sticky="ew", pady=(0, ESPACIADO["sm"]))
-        filtros.columnconfigure(1, weight=1)
-        filtros.columnconfigure(3, weight=1)
+        self._dropdown_mesa = ModernDropdown(
+            fila_mesa,
+            opciones=[],
+            valor_inicial="",
+            al_cambiar=self._al_cambiar_mesa,
+            ancho=280,
+            altura=34,
+            bg_padre=PALETA["superficie"],
+            icono_izq="salon",
+        )
+        self._dropdown_mesa.grid(row=0, column=1, sticky="ew")
 
-        ttk.Label(filtros, text="Categoría:", style="Card.TLabel").grid(
-            row=0, column=0, sticky="w", padx=(0, ESPACIADO["xs"])
+        # Buscador moderno redondeado
+        self._entry_buscar = ModernEntry(
+            izq.body,
+            placeholder="Buscar plato por nombre...",
+            icono="search",
+            altura=34,
+            radio=9,
+            bg_padre=PALETA["superficie"],
+            al_escribir=lambda _txt: self._cargar_platos(),
         )
-        self._combo_cat = ttk.Combobox(
-            filtros,
-            textvariable=self._cat_combo_var,
-            state="readonly",
-            width=16,
-        )
-        self._combo_cat.grid(row=0, column=1, sticky="ew", padx=(0, ESPACIADO["sm"]))
-        self._combo_cat.bind("<<ComboboxSelected>>", lambda _e: self._cargar_platos())
+        self._entry_buscar.grid(row=2, column=0, sticky="ew", pady=(0, 8))
 
-        ttk.Label(filtros, text="Buscar:", style="Card.TLabel").grid(
-            row=0, column=2, sticky="w", padx=(0, ESPACIADO["xs"])
+        # Barra de categorías estilo pills (1 clic)
+        self._barra_cats = tk.Frame(izq.body, bg=PALETA["superficie"])
+        self._barra_cats.grid(row=3, column=0, sticky="ew", pady=(0, 10))
+
+        # Tabla de carta disponible en contenedor redondeado
+        marco_platos = RoundedCard(
+            izq.body,
+            padding=6,
+            radio=11,
+            bg_padre=PALETA["superficie"],
+            bg_card=PALETA["superficie"],
+            borde=PALETA["borde"],
+            sombra=False,
+            expandir_body=True,
         )
-        entry_buscar = ttk.Entry(filtros, textvariable=self._busqueda_var)
-        entry_buscar.grid(row=0, column=3, sticky="ew")
-        entry_buscar.bind("<KeyRelease>", lambda _e: self._cargar_platos())
+        marco_platos.grid(row=4, column=0, sticky="nsew", pady=(0, 12))
+        marco_platos.body.columnconfigure(0, weight=1)
+        marco_platos.body.rowconfigure(0, weight=1)
 
         self._tabla_platos = SortableTable(
-            izq.body,
+            marco_platos.body,
             columnas=(
-                ColumnaTabla("nombre", "Plato", ancho=180),
-                ColumnaTabla("categoria", "Categoría", ancho=110),
-                ColumnaTabla("precio", "Precio", ancho=80, anclaje="e", numerica=True),
-                ColumnaTabla("stock", "Stock", ancho=65, anclaje="center", numerica=True),
+                ColumnaTabla("nombre", "Plato", ancho=165),
+                ColumnaTabla("categoria", "Categoría", ancho=95),
+                ColumnaTabla("precio", "Precio", ancho=70, anclaje="e", numerica=True),
+                ColumnaTabla("stock", "Stock", ancho=52, anclaje="center", numerica=True),
             ),
-            altura=11,
+            altura=10,
             al_doble_clic=lambda _pid: self._agregar_plato_seleccionado(),
         )
-        self._tabla_platos.grid(row=3, column=0, sticky="nsew", pady=(0, ESPACIADO["sm"]))
-
-        form_add = ttk.Frame(izq.body, style="Card.TFrame")
-        form_add.grid(row=4, column=0, sticky="ew")
-        form_add.columnconfigure(3, weight=1)
-
-        ttk.Label(form_add, text="Cant.:", style="CardBold.TLabel").grid(
-            row=0, column=0, sticky="w", padx=(0, ESPACIADO["xs"])
+        self._tabla_platos.grid(row=0, column=0, sticky="nsew")
+        self._tabla_platos.tree.bind(
+            "<FocusIn>",
+            lambda _e: marco_platos.establecer_borde(PALETA["texto"], 2.0),
+            add="+",
         )
-        ttk.Spinbox(
+        self._tabla_platos.tree.bind(
+            "<FocusOut>",
+            lambda _e: marco_platos.establecer_borde(PALETA["borde"], 1.0),
+            add="+",
+        )
+
+        # Divisor + barra inferior de agregar plato
+        tk.Frame(izq.body, bg=PALETA["borde_suave"], height=1).grid(
+            row=5, column=0, sticky="ew", pady=(0, 10)
+        )
+
+        form_add = tk.Frame(izq.body, bg=PALETA["superficie"])
+        form_add.grid(row=6, column=0, sticky="ew")
+        form_add.columnconfigure(1, weight=1)
+
+        self._stepper_cant = _CantidadStepper(form_add)
+        self._stepper_cant.grid(row=0, column=0, sticky="w", padx=(0, 8))
+
+        self._entry_notas = ModernEntry(
             form_add,
-            from_=1,
-            to=99,
-            textvariable=self._cantidad_var,
-            width=5,
-        ).grid(row=0, column=1, padx=(0, ESPACIADO["sm"]))
-
-        ttk.Label(form_add, text="Nota cocina:", style="CardBold.TLabel").grid(
-            row=0, column=2, sticky="w", padx=(0, ESPACIADO["xs"])
+            placeholder="Nota cocina (ej. sin ají)...",
+            altura=32,
+            radio=8,
+            bg_padre=PALETA["superficie"],
+            al_enter=self._agregar_plato_seleccionado,
         )
-        ttk.Entry(form_add, textvariable=self._notas_var).grid(
-            row=0, column=3, sticky="ew", padx=(0, ESPACIADO["sm"])
-        )
+        self._entry_notas.grid(row=0, column=1, sticky="ew", padx=(0, 8))
 
-        self._btn_agregar = ttk.Button(
+        self._btn_agregar = PillButton(
             form_add,
-            text="Abrir pedido y agregar",
-            style="Primary.TButton",
+            texto="Abrir pedido y agregar",
+            icono="plus",
+            variante="primary",
+            altura=32,
+            radio=8,
+            pad_x=12,
+            bg_padre=PALETA["superficie"],
             command=self._agregar_plato_seleccionado,
         )
-        self._btn_agregar.grid(row=0, column=4)
+        self._btn_agregar.grid(row=0, column=2, sticky="e")
 
-        ttk.Label(
+        tk.Label(
             izq.body,
             textvariable=self._feedback_var,
-            style="CardSecundario.TLabel",
-            foreground=PALETA["exito"],
-        ).grid(row=5, column=0, sticky="w", pady=(ESPACIADO["xs"], 0))
+            bg=PALETA["superficie"],
+            fg=PALETA["exito"],
+            font=(FAMILIA_FUENTE, 8, "bold"),
+            anchor="w",
+        ).grid(row=7, column=0, sticky="w", pady=(6, 0))
 
         # --------------------------------------------------------------
-        # Panel derecho: pedido activo y acciones
+        # Panel derecho: Pedido Activo de la Mesa
         # --------------------------------------------------------------
-        der = CardFrame(self, titulo="2. Pedido Activo de la Mesa")
-        der.grid(row=1, column=1, sticky="nsew", padx=(ESPACIADO["sm"], 0))
+        der = RoundedCard(
+            self,
+            padding=16,
+            radio=14,
+            bg_padre=PALETA["fondo"],
+            bg_card=PALETA["superficie"],
+            borde=PALETA["borde"],
+            sombra=True,
+            expandir_body=True,
+        )
+        der.grid(row=1, column=1, sticky="nsew", padx=(8, 0))
         der.body.columnconfigure(0, weight=1)
-        der.body.rowconfigure(3, weight=1)
+        der.body.rowconfigure(2, weight=1)
 
-        resumen_top = ttk.Frame(der.body, style="Card.TFrame")
-        resumen_top.grid(row=1, column=0, sticky="ew", pady=(0, ESPACIADO["sm"]))
-        resumen_top.columnconfigure(0, weight=1)
+        # Cabecera panel derecho
+        cab_der = tk.Frame(der.body, bg=PALETA["superficie"])
+        cab_der.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        cab_der.columnconfigure(1, weight=1)
 
-        self._lbl_info_pedido = ttk.Label(
-            resumen_top,
+        self._crear_icono_cabecera(cab_der, "pedidos").grid(
+            row=0, column=0, rowspan=2, sticky="w", padx=(0, 10)
+        )
+
+        tk.Label(
+            cab_der,
+            text="Pedido Activo de la Mesa",
+            bg=PALETA["superficie"],
+            fg=PALETA["texto"],
+            font=(FAMILIA_DISPLAY, 12, "bold"),
+            anchor="w",
+        ).grid(row=0, column=1, sticky="w")
+
+        self._lbl_info_pedido = tk.Label(
+            cab_der,
             text="Seleccione una mesa para ver o iniciar un pedido.",
-            style="CardBold.TLabel",
+            bg=PALETA["superficie"],
+            fg=PALETA["texto_secundario"],
+            font=(FAMILIA_FUENTE, 9),
+            anchor="w",
         )
-        self._lbl_info_pedido.grid(row=0, column=0, sticky="w")
+        self._lbl_info_pedido.grid(row=1, column=1, sticky="w", pady=(1, 0))
 
-        self._badge_pedido = StatusBadge(resumen_top, "DISPONIBLE", texto="Sin pedido")
-        self._badge_pedido.grid(row=0, column=1, sticky="e")
+        self._badge_pedido = StatusBadge(
+            cab_der,
+            "DISPONIBLE",
+            texto="Sin pedido",
+            bg_padre=PALETA["superficie"],
+        )
+        self._badge_pedido.grid(row=0, column=2, rowspan=2, sticky="e", padx=(8, 0))
 
-        fila_obs = ttk.Frame(der.body, style="Card.TFrame")
-        fila_obs.grid(row=2, column=0, sticky="ew", pady=(0, ESPACIADO["sm"]))
-        fila_obs.columnconfigure(1, weight=1)
-        ttk.Label(fila_obs, text="Obs. pedido:", style="Card.TLabel").grid(
-            row=0, column=0, sticky="w", padx=(0, ESPACIADO["xs"])
+        # Observaciones del pedido
+        fila_obs = tk.Frame(der.body, bg=PALETA["superficie"])
+        fila_obs.grid(row=1, column=0, sticky="ew", pady=(0, 10))
+        fila_obs.columnconfigure(0, weight=1)
+
+        self._entry_obs = ModernEntry(
+            fila_obs,
+            placeholder="Observaciones generales del pedido...",
+            altura=34,
+            radio=9,
+            bg_padre=PALETA["superficie"],
         )
-        ttk.Entry(fila_obs, textvariable=self._obs_pedido_var).grid(
-            row=0, column=1, sticky="ew"
-        )
+        self._entry_obs.grid(row=0, column=0, sticky="ew")
+
         if self._sesion.rol == RolUsuario.ADMIN:
-            ttk.Button(
+            PillButton(
                 fila_obs,
-                text="Guardar obs.",
-                style="Secondary.TButton",
+                texto="Guardar obs.",
+                variante="secondary",
+                altura=34,
+                radio=9,
+                pad_x=12,
+                bg_padre=PALETA["superficie"],
                 command=self._guardar_observaciones_pedido,
-            ).grid(row=0, column=2, padx=(ESPACIADO["xs"], 0))
+            ).grid(row=0, column=1, padx=(8, 0))
+
+        # Tabla de detalles del pedido en contenedor redondeado
+        marco_det = RoundedCard(
+            der.body,
+            padding=6,
+            radio=11,
+            bg_padre=PALETA["superficie"],
+            bg_card=PALETA["superficie"],
+            borde=PALETA["borde"],
+            sombra=False,
+            expandir_body=True,
+        )
+        marco_det.grid(row=2, column=0, sticky="nsew", pady=(0, 12))
+        marco_det.body.columnconfigure(0, weight=1)
+        marco_det.body.rowconfigure(0, weight=1)
 
         self._tabla_detalles = SortableTable(
-            der.body,
+            marco_det.body,
             columnas=(
-                ColumnaTabla("plato", "Plato", ancho=160),
-                ColumnaTabla("cant", "Cant.", ancho=55, anclaje="center", numerica=True),
-                ColumnaTabla("precio", "P. Unit.", ancho=75, anclaje="e", numerica=True),
-                ColumnaTabla("subtotal", "Subtotal", ancho=80, anclaje="e", numerica=True),
-                ColumnaTabla("estado", "Estado", ancho=105, anclaje="center"),
-                ColumnaTabla("notas", "Notas", ancho=110),
+                ColumnaTabla("plato", "Plato", ancho=115),
+                ColumnaTabla("cant", "Cant.", ancho=52, anclaje="center", numerica=True),
+                ColumnaTabla("precio", "P. Unit.", ancho=68, anclaje="e", numerica=True),
+                ColumnaTabla("subtotal", "Subtotal", ancho=78, anclaje="e", numerica=True),
+                ColumnaTabla("estado", "Estado", ancho=80, anclaje="center"),
+                ColumnaTabla("notas", "Notas", ancho=70),
             ),
-            altura=11,
+            altura=10,
         )
-        self._tabla_detalles.grid(row=3, column=0, sticky="nsew", pady=(0, ESPACIADO["sm"]))
-
-        totales = ttk.Frame(der.body, style="Card.TFrame")
-        totales.grid(row=4, column=0, sticky="ew", pady=(0, ESPACIADO["sm"]))
-        totales.columnconfigure(0, weight=1)
-        self._lbl_totales = ttk.Label(
-            totales,
-            text="Subtotal: S/ 0.00   |   Descuento: S/ 0.00   |   Total: S/ 0.00",
-            style="CardSubtitulo.TLabel",
+        self._tabla_detalles.grid(row=0, column=0, sticky="nsew")
+        self._tabla_detalles.tree.bind(
+            "<FocusIn>",
+            lambda _e: marco_det.establecer_borde(PALETA["texto"], 2.0),
+            add="+",
         )
-        self._lbl_totales.grid(row=0, column=0, sticky="e")
+        self._tabla_detalles.tree.bind(
+            "<FocusOut>",
+            lambda _e: marco_det.establecer_borde(PALETA["borde"], 1.0),
+            add="+",
+        )
 
-        acciones_item = ttk.Frame(der.body, style="Card.TFrame")
-        acciones_item.grid(row=5, column=0, sticky="ew")
+        # Resumen de totales redondeado (estilo Cart Details)
+        resumen_card = RoundedCard(
+            der.body,
+            padding=12,
+            radio=11,
+            bg_padre=PALETA["superficie"],
+            bg_card=PALETA["fondo"],
+            borde=PALETA["borde"],
+            sombra=False,
+        )
+        resumen_card.grid(row=3, column=0, sticky="ew", pady=(0, 12))
+        resumen_totales = resumen_card.body
+        resumen_totales.columnconfigure(2, weight=1)
 
-        ttk.Button(
+        # Subtotal
+        sub_blk = tk.Frame(resumen_totales, bg=PALETA["fondo"])
+        sub_blk.grid(row=0, column=0, sticky="w", padx=(0, 20))
+        tk.Label(
+            sub_blk,
+            text="Subtotal",
+            bg=PALETA["fondo"],
+            fg=PALETA["texto_secundario"],
+            font=(FAMILIA_FUENTE, 8),
+        ).pack(anchor="w")
+        tk.Label(
+            sub_blk,
+            textvariable=self._subtotal_var,
+            bg=PALETA["fondo"],
+            fg=PALETA["texto"],
+            font=(FAMILIA_FUENTE, 10, "bold"),
+        ).pack(anchor="w")
+
+        # Descuento
+        desc_blk = tk.Frame(resumen_totales, bg=PALETA["fondo"])
+        desc_blk.grid(row=0, column=1, sticky="w")
+        tk.Label(
+            desc_blk,
+            text="Descuento",
+            bg=PALETA["fondo"],
+            fg=PALETA["texto_secundario"],
+            font=(FAMILIA_FUENTE, 8),
+        ).pack(anchor="w")
+        tk.Label(
+            desc_blk,
+            textvariable=self._descuento_var,
+            bg=PALETA["fondo"],
+            fg=PALETA["texto"],
+            font=(FAMILIA_FUENTE, 10, "bold"),
+        ).pack(anchor="w")
+
+        # Total destacado a la derecha
+        tot_blk = tk.Frame(resumen_totales, bg=PALETA["fondo"])
+        tot_blk.grid(row=0, column=2, sticky="e")
+        tk.Label(
+            tot_blk,
+            text="Total a pagar",
+            bg=PALETA["fondo"],
+            fg=PALETA["texto_secundario"],
+            font=(FAMILIA_FUENTE, 8),
+        ).pack(anchor="e")
+        tk.Label(
+            tot_blk,
+            textvariable=self._total_var,
+            bg=PALETA["fondo"],
+            fg=PALETA["primario"],
+            font=(FAMILIA_DISPLAY, 15, "bold"),
+        ).pack(anchor="e")
+
+        # Acciones principales de ítems y cuenta
+        acciones_item = tk.Frame(der.body, bg=PALETA["superficie"])
+        acciones_item.grid(row=4, column=0, sticky="ew")
+
+        PillButton(
             acciones_item,
-            text="Marcar entregado",
-            style="Success.TButton",
+            texto="Marcar entregado",
+            icono="check_circle",
+            variante="success",
+            altura=32,
+            radio=8,
+            pad_x=11,
+            bg_padre=PALETA["superficie"],
             command=self._marcar_item_entregado,
-        ).pack(side="left", padx=(0, ESPACIADO["xs"]))
+        ).pack(side="left", padx=(0, 6))
 
-        ttk.Button(
+        PillButton(
             acciones_item,
-            text="Anular ítem",
-            style="Danger.TButton",
+            texto="Anular ítem",
+            icono="trash",
+            variante="danger_soft",
+            altura=32,
+            radio=8,
+            pad_x=11,
+            bg_padre=PALETA["superficie"],
             command=self._anular_item_seleccionado,
-        ).pack(side="left", padx=(0, ESPACIADO["xs"]))
+        ).pack(side="left", padx=(0, 6))
 
-        ttk.Button(
+        PillButton(
             acciones_item,
-            text="Solicitar cuenta",
-            style="Warning.TButton",
+            texto="Solicitar cuenta",
+            icono="receipt",
+            variante="warning",
+            altura=32,
+            radio=8,
+            pad_x=12,
+            bg_padre=PALETA["superficie"],
             command=self._solicitar_cuenta_mesa,
         ).pack(side="right")
 
+        # Acciones administrativas (solo ADMIN)
         if self._sesion.rol == RolUsuario.ADMIN:
-            acciones_admin = ttk.Frame(der.body, style="Card.TFrame")
-            acciones_admin.grid(row=6, column=0, sticky="ew", pady=(ESPACIADO["sm"], 0))
+            tk.Frame(der.body, bg=PALETA["borde_suave"], height=1).grid(
+                row=5, column=0, sticky="ew", pady=(10, 8)
+            )
+            acciones_admin = tk.Frame(der.body, bg=PALETA["superficie"])
+            acciones_admin.grid(row=6, column=0, sticky="ew")
 
-            ttk.Button(
+            PillButton(
                 acciones_admin,
-                text="Anular pedido completo",
-                style="Danger.TButton",
+                texto="Anular pedido completo",
+                icono="trash",
+                variante="danger_soft",
+                altura=30,
+                radio=8,
+                pad_x=10,
+                bg_padre=PALETA["superficie"],
                 command=self._anular_pedido_completo,
-            ).pack(side="left", padx=(0, ESPACIADO["xs"]))
+            ).pack(side="left", padx=(0, 8))
 
-            ttk.Button(
+            PillButton(
                 acciones_admin,
-                text="Descartar borrador (cascada)",
-                style="Secondary.TButton",
+                texto="Descartar borrador",
+                variante="secondary",
+                altura=30,
+                radio=8,
+                pad_x=10,
+                bg_padre=PALETA["superficie"],
                 command=self._descartar_borrador,
             ).pack(side="left")
+
+    # ------------------------------------------------------------------
+    # Carga de datos y pills de categoría
+    # ------------------------------------------------------------------
 
     def refrescar(self) -> None:
         self._cargar_mesas()
@@ -286,25 +650,24 @@ class PedidosView(ttk.Frame):
         if mesas is None:
             return
         self._mesas = mesas
-        etiquetas = [
-            f"Mesa {m.numero} — {m.ubicacion} ({obtener_etiqueta_estado(m.estado.value)})"
+        opciones = [
+            (
+                m.id,
+                f"Mesa {m.numero} — {m.ubicacion} ({obtener_etiqueta_estado(m.estado.value)})",
+            )
             for m in self._mesas
         ]
-        self._combo_mesa.configure(values=etiquetas)
 
         if not self._mesas:
             self._mesa_seleccionada_id = None
-            self._mesa_combo_var.set("")
+            self._dropdown_mesa.actualizar_opciones([], "")
             return
 
-        indice = 0
-        if self._mesa_seleccionada_id is not None:
-            for idx, mesa in enumerate(self._mesas):
-                if mesa.id == self._mesa_seleccionada_id:
-                    indice = idx
-                    break
-        self._mesa_seleccionada_id = self._mesas[indice].id
-        self._mesa_combo_var.set(etiquetas[indice])
+        ids_validos = {m.id for m in self._mesas}
+        if self._mesa_seleccionada_id not in ids_validos:
+            self._mesa_seleccionada_id = self._mesas[0].id
+
+        self._dropdown_mesa.actualizar_opciones(opciones, self._mesa_seleccionada_id)
 
     def _cargar_categorias(self) -> None:
         categorias = self._controller.ejecutar_servicio(
@@ -314,32 +677,61 @@ class PedidosView(ttk.Frame):
         if categorias is None:
             return
         self._categorias = categorias
-        valores = ["Todas", *(c.nombre for c in self._categorias)]
-        self._combo_cat.configure(values=valores)
-        if self._cat_combo_var.get() not in valores:
-            self._cat_combo_var.set("Todas")
+        nombres = ["Todas", *(c.nombre for c in self._categorias)]
+        if self._categoria_activa not in nombres:
+            self._categoria_activa = "Todas"
+        self._renderizar_pills_categoria(nombres)
+
+    def _renderizar_pills_categoria(self, nombres: list[str]) -> None:
+        for hijo in self._barra_cats.winfo_children():
+            hijo.destroy()
+        self._botones_cat.clear()
+
+        for nombre in nombres:
+            es_activa = nombre == self._categoria_activa
+            pill = PillButton(
+                self._barra_cats,
+                texto=nombre,
+                variante="primary_soft" if es_activa else "secondary",
+                altura=27,
+                radio=13,
+                pad_x=11,
+                bg_padre=PALETA["superficie"],
+                command=lambda n=nombre: self._seleccionar_categoria(n),
+            )
+            pill.pack(side="left", padx=(0, 6))
+            self._botones_cat[nombre] = pill  # type: ignore[assignment]
+
+    def _seleccionar_categoria(self, nombre: str) -> None:
+        if nombre == self._categoria_activa:
+            return
+        self._categoria_activa = nombre
+        self._renderizar_pills_categoria(list(self._botones_cat.keys()))
+        self._cargar_platos()
 
     def _cargar_platos(self) -> None:
-        cat_sel = self._cat_combo_var.get()
         categoria_id = None
-        if cat_sel != "Todas":
+        if self._categoria_activa != "Todas":
             for cat in self._categorias:
-                if cat.nombre == cat_sel:
+                if cat.nombre == self._categoria_activa:
                     categoria_id = cat.id
                     break
 
+        busqueda = self._entry_buscar.obtener_valor().strip() or None
         platos = self._controller.ejecutar_servicio(
             lambda: self._controller.servicios.menu.listar_platos(
                 categoria_id=categoria_id,
                 solo_activos=True,
                 solo_disponibles=True,
-                busqueda=self._busqueda_var.get().strip() or None,
+                busqueda=busqueda,
             ),
             parent=self,
         )
         if platos is None:
             return
         self._platos = platos
+        total = len(platos)
+        self._conteo_platos_var.set("1 plato" if total == 1 else f"{total} platos")
         filas = [
             (
                 p.id,
@@ -360,11 +752,9 @@ class PedidosView(ttk.Frame):
                 return mesa
         return None
 
-    def _al_cambiar_mesa(self, _event: tk.Event) -> None:
-        indice = self._combo_mesa.current()
-        if 0 <= indice < len(self._mesas):
-            self._mesa_seleccionada_id = self._mesas[indice].id
-            self._cargar_pedido_mesa()
+    def _al_cambiar_mesa(self, mesa_id: str) -> None:
+        self._mesa_seleccionada_id = mesa_id
+        self._cargar_pedido_mesa()
 
     def _cargar_pedido_mesa(self) -> None:
         mesa = self._obtener_mesa_actual()
@@ -374,9 +764,9 @@ class PedidosView(ttk.Frame):
             self._tabla_detalles.limpiar()
             self._lbl_info_pedido.configure(text="No hay mesas activas registradas.")
             self._badge_pedido.actualizar_estado("INACTIVO", texto="Sin mesa")
-            self._lbl_totales.configure(
-                text="Subtotal: S/ 0.00   |   Descuento: S/ 0.00   |   Total: S/ 0.00"
-            )
+            self._subtotal_var.set("S/ 0.00")
+            self._descuento_var.set("S/ 0.00")
+            self._total_var.set("S/ 0.00")
             return
 
         resultado = self._controller.ejecutar_servicio(
@@ -389,33 +779,29 @@ class PedidosView(ttk.Frame):
             self._pedido_actual = None
             self._detalles_actuales = []
             self._tabla_detalles.limpiar()
-            self._obs_pedido_var.set("")
-            self._btn_agregar.configure(text="Abrir pedido y agregar")
+            self._entry_obs.establecer_valor("")
+            self._btn_agregar.establecer_texto("Abrir pedido y agregar")
             self._lbl_info_pedido.configure(
-                text=f"Mesa {mesa.numero} libre — Seleccione un plato y pulse 'Abrir pedido y agregar'."
+                text=f"Mesa {mesa.numero} libre — Seleccione un plato para iniciar."
             )
             self._badge_pedido.actualizar_estado(mesa.estado.value)
-            self._lbl_totales.configure(
-                text="Subtotal: S/ 0.00   |   Descuento: S/ 0.00   |   Total: S/ 0.00"
-            )
+            self._subtotal_var.set("S/ 0.00")
+            self._descuento_var.set("S/ 0.00")
+            self._total_var.set("S/ 0.00")
             return
 
         pedido, detalles = resultado
         self._pedido_actual = pedido
         self._detalles_actuales = detalles
-        self._obs_pedido_var.set(pedido.observaciones)
-        self._btn_agregar.configure(text="Agregar ítem")
+        self._entry_obs.establecer_valor(pedido.observaciones)
+        self._btn_agregar.establecer_texto("Agregar ítem")
         self._lbl_info_pedido.configure(
             text=f"Mesa {pedido.mesa_numero}  •  Mozo: {pedido.mozo_nombre_mostrar}"
         )
         self._badge_pedido.actualizar_estado(pedido.estado.value)
-        self._lbl_totales.configure(
-            text=(
-                f"Subtotal: {formatear_moneda(pedido.subtotal)}   |   "
-                f"Descuento: {formatear_moneda(pedido.descuento)}   |   "
-                f"Total: {formatear_moneda(pedido.total)}"
-            )
-        )
+        self._subtotal_var.set(formatear_moneda(pedido.subtotal))
+        self._descuento_var.set(formatear_moneda(pedido.descuento))
+        self._total_var.set(formatear_moneda(pedido.total))
 
         filas = []
         for det in detalles:
@@ -442,6 +828,10 @@ class PedidosView(ttk.Frame):
             )
         self._tabla_detalles.cargar_filas(filas)
 
+    # ------------------------------------------------------------------
+    # Acciones de negocio
+    # ------------------------------------------------------------------
+
     def _agregar_plato_seleccionado(self) -> None:
         mesa = self._obtener_mesa_actual()
         if mesa is None:
@@ -454,15 +844,15 @@ class PedidosView(ttk.Frame):
             return
 
         try:
-            cantidad = int(self._cantidad_var.get().strip())
+            cantidad = int(self._stepper_cant.obtener_texto())
             if cantidad <= 0:
                 raise ValueError
         except ValueError:
             mostrar_advertencia(self, "La cantidad debe ser un número entero mayor a cero.")
             return
 
-        notas = self._notas_var.get().strip()
-        observaciones = self._obs_pedido_var.get().strip()
+        notas = self._entry_notas.obtener_valor().strip()
+        observaciones = self._entry_obs.obtener_valor().strip()
 
         if self._pedido_actual is None:
             res = self._controller.ejecutar_servicio(
@@ -493,10 +883,10 @@ class PedidosView(ttk.Frame):
             plato_obj = next((p for p in self._platos if p.id == plato_id), None)
             nombre_plato = plato_obj.nombre if plato_obj else "ítem"
             self._feedback_var.set(
-                f"Agregado {cantidad}x {nombre_plato} a la Mesa {mesa.numero}."
+                f"✓ Agregado {cantidad}x {nombre_plato} a la Mesa {mesa.numero}."
             )
-            self._cantidad_var.set("1")
-            self._notas_var.set("")
+            self._stepper_cant.reiniciar()
+            self._entry_notas.establecer_valor("")
             self.refrescar()
 
     def _guardar_observaciones_pedido(self) -> None:
@@ -510,7 +900,7 @@ class PedidosView(ttk.Frame):
         res = self._controller.ejecutar_servicio(
             lambda: self._controller.servicios.pedidos.actualizar_observaciones_y_descuento(
                 pedido.id,
-                observaciones=self._obs_pedido_var.get().strip(),
+                observaciones=self._entry_obs.obtener_valor().strip(),
                 descuento=pedido.descuento,
                 pedido_version_esperada=pedido.version,
             ),
@@ -599,9 +989,9 @@ class PedidosView(ttk.Frame):
             return
         if not confirmar_accion(
             self,
-            "Esta acción eliminará físicamente el pedido borrador y sus ítems en cascada "
+            "Esta acción eliminará físicamente el pedido borrador y sus ítems "
             "(solo permitido si ningún ítem entró a cocina). ¿Desea continuar?",
-            titulo="Descartar borrador en cascada",
+            titulo="Descartar borrador",
         ):
             return
         pedido_id = self._pedido_actual.id
@@ -610,7 +1000,7 @@ class PedidosView(ttk.Frame):
                 pedido_id
             ),
             parent=self,
-            mensaje_exito="Pedido borrador descartado en cascada.",
+            mensaje_exito="Pedido borrador descartado",
             al_conflicto_concurrencia=self.refrescar,
         )
         self.refrescar()

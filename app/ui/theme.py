@@ -37,8 +37,8 @@ PALETA: dict[str, str] = {
     "header_fg": "#1C1917",
     "sidebar_bg": "#FAF9F7",
     "sidebar_hover": "#F2EFEA",
-    "seleccion_bg": "#FFF7ED",
-    "seleccion_fg": "#9A3412",
+    "seleccion_bg": "#FED7AA",
+    "seleccion_fg": "#7C2D12",
 }
 
 ESPACIADO: dict[str, int] = {
@@ -442,14 +442,20 @@ def aplicar_tema(root: tk.Tk) -> ttk.Style:
         foreground=[("selected", PALETA["primario"])],
     )
 
-    # Tablas Treeview
+    # Tablas Treeview (sin borde cuadrado rígido; el marco redondeado lo aporta el contenedor)
+    estilo.layout(
+        "Treeview",
+        [("Treeview.treearea", {"sticky": "nswe"})],
+    )
     estilo.configure(
         "Treeview",
         background=PALETA["superficie"],
         fieldbackground=PALETA["superficie"],
         foreground=PALETA["texto"],
-        bordercolor=PALETA["borde"],
-        rowheight=28,
+        bordercolor=PALETA["superficie"],
+        borderwidth=0,
+        relief="flat",
+        rowheight=30,
         font=f["cuerpo"],
     )
     estilo.configure(

@@ -1,10 +1,10 @@
-"""Alertas, toasts y diálogos modales modernos propios de la aplicación (sin sonido del sistema)."""
+"""Alertas, toasts y diálogos modales propios estilo web (sin barra de título de Windows)."""
 
 from __future__ import annotations
 
 import logging
 import tkinter as tk
-from tkinter import ttk
+from typing import Any, Callable
 
 from app.domain.exceptions import (
     ErrorAplicacion,
@@ -17,22 +17,33 @@ from app.domain.exceptions import (
     ErrorTransicionEstado,
     ErrorValidacion,
 )
-from app.ui.theme import ESPACIADO, FUENTES, PALETA
+from app.ui.components.icons import (
+    TIENE_PIL,
+    render_circulo_badge,
+    render_rect_redondeado,
+)
+from app.ui.components.widgets import ModernEntry, PillButton
+from app.ui.theme import (
+    FAMILIA_DISPLAY,
+    FAMILIA_FUENTE,
+    PALETA,
+)
 
 
 logger = logging.getLogger(__name__)
 
 
-# Configuración visual por tipo de alerta: (icono, color_acento, fondo_suave, estilo_boton)
+# Configuración visual por tipo: (símbolo, color_acento, fondo_suave, variante_boton)
 _ESTILOS_ALERTA: dict[str, tuple[str, str, str, str]] = {
-    "exito": ("✓", PALETA["exito"], PALETA["exito_suave"], "Success.TButton"),
-    "info": ("i", PALETA["primario"], PALETA["primario_suave"], "Primary.TButton"),
-    "advertencia": ("!", PALETA["advertencia"], PALETA["advertencia_suave"], "Warning.TButton"),
-    "error": ("✕", PALETA["peligro"], PALETA["peligro_suave"], "Danger.TButton"),
-    "confirmar": ("?", PALETA["primario"], PALETA["primario_suave"], "Primary.TButton"),
+    "exito": ("✓", PALETA["exito_acento"], PALETA["exito_suave"], "success"),
+    "confirmar": ("?", PALETA["exito_acento"], PALETA["exito_suave"], "success"),
+    "info": ("i", PALETA["primario"], PALETA["primario_suave"], "primary"),
+    "advertencia": ("!", PALETA["advertencia_acento"], PALETA["advertencia_suave"], "warning"),
+    "error": ("✕", PALETA["peligro_acento"], PALETA["peligro_suave"], "danger"),
 }
 
 _TOAST_ACTIVO: dict[int, tuple[tk.Frame, str | None]] = {}
+_CHROMA_MODAL = "#A6A29E"
 
 
 def _obtener_toplevel(parent: tk.Misc | None) -> tk.Misc | None:
@@ -46,11 +57,193 @@ def _obtener_toplevel(parent: tk.Misc | None) -> tk.Misc | None:
     return None
 
 
-def _centrar_sobre_padre(ventana: tk.Toplevel, padre: tk.Misc | None) -> None:
-    ventana.update_idletasks()
-    ancho = ventana.winfo_reqwidth()
-    alto = ventana.winfo_reqheight()
+def _crear_insignia_circular(
+    parent: tk.Misc,
+    *,
+    simbolo: str,
+    color_acento: str,
+    fondo_suave: str,
+    diametro: int = 42,
+    tamano_fuente: int = 14,
+) -> tuple[tk.Canvas, Any]:
+    canvas = tk.Canvas(
+        parent,
+        width=diametro,
+        height=diametro,
+        bg=PALETA["superficie"],
+        highlightthickness=0,
+        bd=0,
+    )
+    img: Any = None
+    if TIENE_PIL:
+        img = render_circulo_badge(
+            diametro,
+            fill=fondo_suave,
+            bg=PALETA["superficie"],
+        )
+        canvas.create_image(0, 0, image=img, anchor="nw")
+    else:
+        canvas.create_oval(2, 2, diametro - 2, diametro - 2, fill=fondo_suave, outline="")
 
+    canvas.create_text(
+        diametro // 2,
+        diametro // 2,
+        text=simbolo,
+        fill=color_acento,
+        font=(FAMILIA_DISPLAY, tamano_fuente, "bold"),
+    )
+    return canvas, img
+
+
+def _crear_overlay_y_modal(
+    padre: tk.Misc | None,
+    *,
+    color_acento: str,
+    ancho_contenido: int = 410,
+) -> tuple[tk.Toplevel | None, tk.Toplevel, tk.Frame, Callable[[], None]]:
+    """Crea un velo oscuro translúcido sobre la ventana padre y un modal sin bordes nativos."""
+    overlay: tk.Toplevel | None = None
+    if padre is not None and padre.winfo_exists():
+        padre.update_idletasks()
+        px = padre.winfo_rootx()
+        py = padre.winfo_rooty()
+        pw = max(padre.winfo_width(), 300)
+        ph = max(padre.winfo_height(), 200)
+
+        overlay = tk.Toplevel(padre)
+        overlay.withdraw()
+        overlay.wm_overrideredirect(True)
+        overlay.configure(bg="#1C1917")
+        overlay.geometry(f"{pw}x{ph}+{px}+{py}")
+        try:
+            overlay.attributes("-alpha", 0.36)
+        except tk.TclError:
+            pass
+        overlay.deiconify()
+        overlay.lift()
+
+    modal = tk.Toplevel(padre)
+    modal.withdraw()
+    modal.wm_overrideredirect(True)
+
+    usa_transparencia = False
+    if TIENE_PIL:
+        try:
+            modal.configure(bg=_CHROMA_MODAL)
+            modal.attributes("-transparentcolor", _CHROMA_MODAL)
+            usa_transparencia = True
+        except tk.TclError:
+            modal.configure(bg=PALETA["borde"])
+    else:
+        modal.configure(bg=PALETA["borde"])
+
+    # Lienzo de la tarjeta blanca redondeada con franja superior de acento integrada
+    pad_x = 22
+    pad_y = 20
+    alto_acento = 5
+    radio = 16
+
+    if usa_transparencia:
+        canvas_card = tk.Canvas(
+            modal,
+            bg=_CHROMA_MODAL,
+            highlightthickness=0,
+            bd=0,
+        )
+        canvas_card.pack(fill="both", expand=True)
+
+        cuerpo = tk.Frame(
+            canvas_card,
+            bg=PALETA["superficie"],
+            width=ancho_contenido,
+            bd=0,
+            highlightthickness=0,
+        )
+        win_id = canvas_card.create_window(
+            pad_x,
+            alto_acento + pad_y,
+            window=cuerpo,
+            anchor="nw",
+            width=ancho_contenido,
+        )
+        estado_render: dict[str, Any] = {"img": None, "bg_id": None, "tam": (0, 0)}
+
+        def _ajustar_modal() -> None:
+            cuerpo.update_idletasks()
+            req_h = max(80, cuerpo.winfo_reqheight())
+            total_w = ancho_contenido + pad_x * 2
+            total_h = req_h + pad_y * 2 + alto_acento
+            if estado_render["tam"] != (total_w, total_h):
+                estado_render["tam"] = (total_w, total_h)
+                canvas_card.configure(width=total_w, height=total_h)
+                canvas_card.itemconfigure(win_id, width=ancho_contenido, height=req_h)
+                img = render_rect_redondeado(
+                    total_w,
+                    total_h,
+                    radio=radio,
+                    fill=PALETA["superficie"],
+                    outline="#D6CFC7",
+                    outline_width=1.2,
+                    bg=_CHROMA_MODAL,
+                    acento_superior=color_acento,
+                    alto_acento=alto_acento,
+                    sombra=False,
+                    escala=2,
+                )
+                estado_render["img"] = img
+                if estado_render["bg_id"] is None:
+                    estado_render["bg_id"] = canvas_card.create_image(
+                        0, 0, image=img, anchor="nw"
+                    )
+                else:
+                    canvas_card.itemconfigure(estado_render["bg_id"], image=img)
+                canvas_card.tag_lower(estado_render["bg_id"])
+            _posicionar_modal(modal, padre, total_w, total_h)
+
+        cuerpo._ajustar_modal = _ajustar_modal  # type: ignore[attr-defined]
+    else:
+        marco = tk.Frame(modal, bg=PALETA["superficie"], bd=0)
+        marco.pack(fill="both", expand=True, padx=1, pady=1)
+        tk.Frame(marco, bg=color_acento, height=alto_acento).pack(fill="x")
+        cuerpo = tk.Frame(marco, bg=PALETA["superficie"], padx=pad_x, pady=pad_y)
+        cuerpo.pack(fill="both", expand=True)
+
+        def _ajustar_modal() -> None:
+            modal.update_idletasks()
+            _posicionar_modal(
+                modal,
+                padre,
+                max(ancho_contenido + pad_x * 2, modal.winfo_reqwidth()),
+                modal.winfo_reqheight(),
+            )
+
+        cuerpo._ajustar_modal = _ajustar_modal  # type: ignore[attr-defined]
+
+    def _cerrar_todo() -> None:
+        try:
+            modal.grab_release()
+        except tk.TclError:
+            pass
+        if modal.winfo_exists():
+            modal.destroy()
+        if overlay is not None and overlay.winfo_exists():
+            overlay.destroy()
+        if padre is not None and padre.winfo_exists():
+            try:
+                padre.lift()
+                padre.focus_force()
+            except tk.TclError:
+                pass
+
+    return overlay, modal, cuerpo, _cerrar_todo
+
+
+def _posicionar_modal(
+    modal: tk.Toplevel,
+    padre: tk.Misc | None,
+    ancho: int,
+    alto: int,
+) -> None:
     if padre is not None and padre.winfo_exists():
         px = padre.winfo_rootx()
         py = padre.winfo_rooty()
@@ -59,12 +252,27 @@ def _centrar_sobre_padre(ventana: tk.Toplevel, padre: tk.Misc | None) -> None:
         x = px + max((pw - ancho) // 2, 16)
         y = py + max((ph - alto) // 2, 16)
     else:
-        sw = ventana.winfo_screenwidth()
-        sh = ventana.winfo_screenheight()
+        sw = modal.winfo_screenwidth()
+        sh = modal.winfo_screenheight()
         x = max((sw - ancho) // 2, 16)
         y = max((sh - alto) // 2, 16)
+    modal.geometry(f"{ancho}x{alto}+{x}+{y}")
 
-    ventana.geometry(f"+{x}+{y}")
+
+def _agregar_boton_cerrar(parent: tk.Misc, al_cerrar: Callable[[], None]) -> tk.Label:
+    btn_x = tk.Label(
+        parent,
+        text="×",
+        font=(FAMILIA_DISPLAY, 14, "bold"),
+        fg=PALETA["texto_terciario"],
+        bg=PALETA["superficie"],
+        cursor="hand2",
+        padx=4,
+    )
+    btn_x.bind("<Button-1>", lambda _e: al_cerrar())
+    btn_x.bind("<Enter>", lambda _e: btn_x.configure(fg=PALETA["texto"]))
+    btn_x.bind("<Leave>", lambda _e: btn_x.configure(fg=PALETA["texto_terciario"]))
+    return btn_x
 
 
 def _mostrar_modal_app(
@@ -76,109 +284,119 @@ def _mostrar_modal_app(
     texto_aceptar: str = "Entendido",
     texto_cancelar: str | None = None,
 ) -> bool:
-    """Muestra un diálogo modal moderno propio de la app, silencioso y centrado."""
+    """Muestra un diálogo modal propio sin bordes nativos, con overlay atenuado y centrado."""
     padre = _obtener_toplevel(parent)
-    icono, acento, fondo_suave, estilo_btn = _ESTILOS_ALERTA.get(
+    icono, acento, fondo_suave, variante_btn = _ESTILOS_ALERTA.get(
         tipo, _ESTILOS_ALERTA["info"]
     )
     resultado = {"confirmado": False}
 
-    ventana = tk.Toplevel(padre)
-    ventana.title(titulo)
-    ventana.configure(bg=PALETA["superficie"])
-    ventana.resizable(False, False)
-    if padre is not None:
-        ventana.transient(padre)
-    ventana.grab_set()
-
-    # Franja superior de color semántico
-    tk.Frame(ventana, bg=acento, height=4).pack(fill="x")
-
-    cuerpo = tk.Frame(ventana, bg=PALETA["superficie"], padx=ESPACIADO["lg"], pady=ESPACIADO["lg"])
-    cuerpo.pack(fill="both", expand=True)
-
-    fila_superior = tk.Frame(cuerpo, bg=PALETA["superficie"])
-    fila_superior.pack(fill="x", pady=(0, ESPACIADO["md"]))
-
-    # Insignia circular de icono
-    badge = tk.Label(
-        fila_superior,
-        text=icono,
-        font=("Segoe UI", 13, "bold"),
-        fg=acento,
-        bg=fondo_suave,
-        width=3,
-        height=1,
-        pady=5,
+    overlay, modal, cuerpo, cerrar_todo = _crear_overlay_y_modal(
+        padre,
+        color_acento=acento,
+        ancho_contenido=400,
     )
-    badge.pack(side="left", anchor="n", padx=(0, ESPACIADO["md"]))
+
+    def _aceptar(_event: tk.Event | None = None) -> None:
+        resultado["confirmado"] = True
+        cerrar_todo()
+
+    def _cancelar(_event: tk.Event | None = None) -> None:
+        resultado["confirmado"] = False
+        cerrar_todo()
+
+    accion_cierre = _cancelar if texto_cancelar is not None else _aceptar
+
+    # Fila superior: ícono circular + título/mensaje + botón ×
+    fila_superior = tk.Frame(cuerpo, bg=PALETA["superficie"])
+    fila_superior.pack(fill="x", pady=(0, 18))
+
+    badge, img_badge = _crear_insignia_circular(
+        fila_superior,
+        simbolo=icono,
+        color_acento=acento,
+        fondo_suave=fondo_suave,
+        diametro=42,
+        tamano_fuente=14,
+    )
+    badge._ref_img = img_badge  # type: ignore[attr-defined]
+    badge.pack(side="left", anchor="n", padx=(0, 14))
 
     bloque_texto = tk.Frame(fila_superior, bg=PALETA["superficie"])
     bloque_texto.pack(side="left", fill="both", expand=True)
 
+    cab_titulo = tk.Frame(bloque_texto, bg=PALETA["superficie"])
+    cab_titulo.pack(fill="x", pady=(0, 4))
+
     tk.Label(
-        bloque_texto,
+        cab_titulo,
         text=titulo,
-        font=FUENTES["subtitulo"],
+        font=(FAMILIA_DISPLAY, 13, "bold"),
         fg=PALETA["texto"],
         bg=PALETA["superficie"],
         anchor="w",
         justify="left",
-    ).pack(fill="x", pady=(0, ESPACIADO["xs"]))
+    ).pack(side="left", fill="x", expand=True)
+
+    _agregar_boton_cerrar(cab_titulo, accion_cierre).pack(side="right", anchor="n")
 
     tk.Label(
         bloque_texto,
         text=mensaje,
-        font=FUENTES["cuerpo"],
+        font=(FAMILIA_FUENTE, 10),
         fg=PALETA["texto_secundario"],
         bg=PALETA["superficie"],
         anchor="w",
         justify="left",
-        wraplength=360,
+        wraplength=320,
     ).pack(fill="x")
 
-    # Pie de botones
+    # Separador sutil antes de botones
+    tk.Frame(cuerpo, bg=PALETA["borde_suave"], height=1).pack(fill="x", pady=(0, 14))
+
+    # Pie de botones redondeados
     pie = tk.Frame(cuerpo, bg=PALETA["superficie"])
     pie.pack(fill="x")
 
-    def _aceptar(_event: tk.Event | None = None) -> None:
-        resultado["confirmado"] = True
-        ventana.destroy()
-
-    def _cancelar(_event: tk.Event | None = None) -> None:
-        resultado["confirmado"] = False
-        ventana.destroy()
-
-    btn_ok = ttk.Button(
+    PillButton(
         pie,
-        text=texto_aceptar,
-        style=estilo_btn,
+        texto=texto_aceptar,
+        variante=variante_btn,
+        altura=34,
+        radio=9,
+        pad_x=18,
+        bg_padre=PALETA["superficie"],
         command=_aceptar,
-    )
-    btn_ok.pack(side="right")
+    ).pack(side="right")
 
     if texto_cancelar is not None:
-        ttk.Button(
+        PillButton(
             pie,
-            text=texto_cancelar,
-            style="Secondary.TButton",
+            texto=texto_cancelar,
+            variante="secondary",
+            altura=34,
+            radio=9,
+            pad_x=16,
+            bg_padre=PALETA["superficie"],
             command=_cancelar,
-        ).pack(side="right", padx=(0, ESPACIADO["sm"]))
+        ).pack(side="right", padx=(0, 10))
 
-    ventana.bind("<Return>", _aceptar)
-    ventana.bind("<Escape>", _cancelar if texto_cancelar is not None else _aceptar)
-    ventana.protocol(
-        "WM_DELETE_WINDOW",
-        _cancelar if texto_cancelar is not None else _aceptar,
-    )
+    modal.bind("<Return>", _aceptar)
+    modal.bind("<Escape>", accion_cierre)
+    modal.protocol("WM_DELETE_WINDOW", accion_cierre)
 
-    _centrar_sobre_padre(ventana, padre)
-    btn_ok.focus_set()
+    cuerpo._ajustar_modal()  # type: ignore[attr-defined]
+    if overlay is not None and overlay.winfo_exists():
+        overlay.lift()
+    modal.deiconify()
+    modal.lift()
+    modal.grab_set()
+    modal.focus_force()
 
     if padre is not None:
-        padre.wait_window(ventana)
+        padre.wait_window(modal)
     else:
-        ventana.wait_window()
+        modal.wait_window()
     return resultado["confirmado"]
 
 
@@ -218,26 +436,26 @@ def mostrar_toast(
     toast = tk.Frame(
         padre,
         bg=PALETA["superficie"],
-        highlightbackground=acento,
+        highlightbackground=PALETA["borde"],
         highlightthickness=1,
         bd=0,
     )
 
-    # Barra lateral de acento
-    tk.Frame(toast, bg=acento, width=5).pack(side="left", fill="y")
+    tk.Frame(toast, bg=acento, width=4).pack(side="left", fill="y")
 
-    contenido = tk.Frame(toast, bg=PALETA["superficie"], padx=12, pady=10)
+    contenido = tk.Frame(toast, bg=PALETA["superficie"], padx=14, pady=11)
     contenido.pack(side="left", fill="both", expand=True)
 
-    tk.Label(
+    badge, img_badge = _crear_insignia_circular(
         contenido,
-        text=icono,
-        font=("Segoe UI", 10, "bold"),
-        fg=acento,
-        bg=fondo_suave,
-        width=2,
-        pady=2,
-    ).pack(side="left", anchor="n", padx=(0, 10))
+        simbolo=icono,
+        color_acento=acento,
+        fondo_suave=fondo_suave,
+        diametro=30,
+        tamano_fuente=11,
+    )
+    badge._ref_img = img_badge  # type: ignore[attr-defined]
+    badge.pack(side="left", anchor="n", padx=(0, 10))
 
     textos = tk.Frame(contenido, bg=PALETA["superficie"])
     textos.pack(side="left", fill="both", expand=True)
@@ -246,7 +464,7 @@ def mostrar_toast(
         tk.Label(
             textos,
             text=titulo,
-            font=FUENTES["cuerpo_negrita"],
+            font=(FAMILIA_DISPLAY, 10, "bold"),
             fg=PALETA["texto"],
             bg=PALETA["superficie"],
             anchor="w",
@@ -255,7 +473,7 @@ def mostrar_toast(
     tk.Label(
         textos,
         text=mensaje,
-        font=FUENTES["cuerpo"],
+        font=(FAMILIA_FUENTE, 9),
         fg=PALETA["texto_secundario"],
         bg=PALETA["superficie"],
         anchor="w",
@@ -277,15 +495,17 @@ def mostrar_toast(
 
     btn_cerrar = tk.Label(
         contenido,
-        text="✕",
-        font=("Segoe UI", 9, "bold"),
-        fg=PALETA["texto_secundario"],
+        text="×",
+        font=(FAMILIA_DISPLAY, 12, "bold"),
+        fg=PALETA["texto_terciario"],
         bg=PALETA["superficie"],
         cursor="hand2",
         padx=6,
     )
     btn_cerrar.pack(side="right", anchor="n")
     btn_cerrar.bind("<Button-1>", lambda _e: _cerrar())
+    btn_cerrar.bind("<Enter>", lambda _e: btn_cerrar.configure(fg=PALETA["texto"]))
+    btn_cerrar.bind("<Leave>", lambda _e: btn_cerrar.configure(fg=PALETA["texto_terciario"]))
 
     toast.place(relx=1.0, rely=1.0, x=-20, y=-44, anchor="se")
     toast.lift()
@@ -347,7 +567,7 @@ def confirmar_accion(
     mensaje: str,
     titulo: str = "Confirmar acción",
 ) -> bool:
-    """Solicita confirmación explícita mediante un diálogo moderno de la app."""
+    """Solicita confirmación explícita mediante un diálogo modal propio de la app."""
     return _mostrar_modal_app(
         parent,
         tipo="confirmar",
@@ -400,73 +620,130 @@ def solicitar_motivo(
     titulo: str = "Motivo requerido",
     etiqueta: str = "Ingrese el motivo de la operación:",
 ) -> str | None:
-    """Muestra un diálogo modal moderno y silencioso para capturar un motivo obligatorio."""
+    """Muestra un diálogo modal propio sin bordes nativos para capturar un motivo obligatorio."""
     padre = _obtener_toplevel(parent)
     resultado: dict[str, str | None] = {"valor": None}
 
-    ventana = tk.Toplevel(padre)
-    ventana.title(titulo)
-    ventana.configure(bg=PALETA["superficie"])
-    ventana.resizable(False, False)
-    if padre is not None:
-        ventana.transient(padre)
-    ventana.grab_set()
-
-    tk.Frame(ventana, bg=PALETA["peligro"], height=4).pack(fill="x")
-
-    contenedor = ttk.Frame(ventana, style="Card.TFrame", padding=ESPACIADO["lg"])
-    contenedor.pack(fill="both", expand=True)
-
-    ttk.Label(contenedor, text=titulo, style="CardSubtitulo.TLabel").pack(
-        anchor="w", pady=(0, ESPACIADO["xs"])
+    overlay, modal, contenedor, cerrar_todo = _crear_overlay_y_modal(
+        padre,
+        color_acento=PALETA["peligro_acento"],
+        ancho_contenido=420,
     )
-    ttk.Label(contenedor, text=etiqueta, style="CardSecundario.TLabel").pack(
-        anchor="w", pady=(0, ESPACIADO["sm"])
-    )
-
-    entrada_var = tk.StringVar()
-    entrada = ttk.Entry(contenedor, textvariable=entrada_var, width=48)
-    entrada.pack(fill="x", pady=(0, ESPACIADO["xs"]))
-    entrada.focus_set()
-
-    error_lbl = ttk.Label(
-        contenedor,
-        text="",
-        style="CardSecundario.TLabel",
-        foreground=PALETA["peligro"],
-    )
-    error_lbl.pack(anchor="w", pady=(0, ESPACIADO["md"]))
 
     def _aceptar(_event: tk.Event | None = None) -> None:
-        texto = entrada_var.get().strip()
+        texto = entrada.obtener_valor().strip()
         if not texto:
             error_lbl.configure(text="Debe escribir un motivo antes de continuar.")
-            entrada.focus_set()
+            contenedor._ajustar_modal()  # type: ignore[attr-defined]
+            entrada._entry.focus_set()
             return
         resultado["valor"] = texto
-        ventana.destroy()
+        cerrar_todo()
 
     def _cancelar(_event: tk.Event | None = None) -> None:
         resultado["valor"] = None
-        ventana.destroy()
+        cerrar_todo()
 
-    botones = ttk.Frame(contenedor, style="Card.TFrame")
+    cab = tk.Frame(contenedor, bg=PALETA["superficie"])
+    cab.pack(fill="x", pady=(0, 6))
+
+    badge, img_badge = _crear_insignia_circular(
+        cab,
+        simbolo="!",
+        color_acento=PALETA["peligro_acento"],
+        fondo_suave=PALETA["peligro_suave"],
+        diametro=38,
+        tamano_fuente=13,
+    )
+    badge._ref_img = img_badge  # type: ignore[attr-defined]
+    badge.pack(side="left", anchor="n", padx=(0, 12))
+
+    tit_blk = tk.Frame(cab, bg=PALETA["superficie"])
+    tit_blk.pack(side="left", fill="x", expand=True)
+
+    tk.Label(
+        tit_blk,
+        text=titulo,
+        bg=PALETA["superficie"],
+        fg=PALETA["texto"],
+        font=(FAMILIA_DISPLAY, 13, "bold"),
+        anchor="w",
+    ).pack(fill="x")
+
+    tk.Label(
+        tit_blk,
+        text=etiqueta,
+        bg=PALETA["superficie"],
+        fg=PALETA["texto_secundario"],
+        font=(FAMILIA_FUENTE, 9),
+        anchor="w",
+        wraplength=320,
+        justify="left",
+    ).pack(fill="x", pady=(2, 0))
+
+    _agregar_boton_cerrar(cab, _cancelar).pack(side="right", anchor="n")
+
+    entrada = ModernEntry(
+        contenedor,
+        placeholder="Escriba el motivo...",
+        altura=36,
+        radio=9,
+        bg_padre=PALETA["superficie"],
+        al_enter=_aceptar,
+    )
+    entrada.pack(fill="x", pady=(8, 6))
+
+    error_lbl = tk.Label(
+        contenedor,
+        text="",
+        bg=PALETA["superficie"],
+        fg=PALETA["peligro"],
+        font=(FAMILIA_FUENTE, 8, "bold"),
+        anchor="w",
+    )
+    error_lbl.pack(fill="x", pady=(0, 10))
+
+    tk.Frame(contenedor, bg=PALETA["borde_suave"], height=1).pack(fill="x", pady=(0, 14))
+
+    botones = tk.Frame(contenedor, bg=PALETA["superficie"])
     botones.pack(fill="x")
-    ttk.Button(
-        botones, text="Confirmar", style="Danger.TButton", command=_aceptar
+
+    PillButton(
+        botones,
+        texto="Confirmar",
+        variante="danger",
+        altura=34,
+        radio=9,
+        pad_x=18,
+        bg_padre=PALETA["superficie"],
+        command=_aceptar,
     ).pack(side="right")
-    ttk.Button(
-        botones, text="Cancelar", style="Secondary.TButton", command=_cancelar
-    ).pack(side="right", padx=(0, ESPACIADO["sm"]))
 
-    ventana.bind("<Return>", _aceptar)
-    ventana.bind("<Escape>", _cancelar)
-    ventana.protocol("WM_DELETE_WINDOW", _cancelar)
+    PillButton(
+        botones,
+        texto="Cancelar",
+        variante="secondary",
+        altura=34,
+        radio=9,
+        pad_x=16,
+        bg_padre=PALETA["superficie"],
+        command=_cancelar,
+    ).pack(side="right", padx=(0, 10))
 
-    _centrar_sobre_padre(ventana, padre)
+    modal.bind("<Return>", _aceptar)
+    modal.bind("<Escape>", _cancelar)
+    modal.protocol("WM_DELETE_WINDOW", _cancelar)
+
+    contenedor._ajustar_modal()  # type: ignore[attr-defined]
+    if overlay is not None and overlay.winfo_exists():
+        overlay.lift()
+    modal.deiconify()
+    modal.lift()
+    modal.grab_set()
+    entrada._entry.focus_set()
 
     if padre is not None:
-        padre.wait_window(ventana)
+        padre.wait_window(modal)
     else:
-        ventana.wait_window()
+        modal.wait_window()
     return resultado["valor"]
