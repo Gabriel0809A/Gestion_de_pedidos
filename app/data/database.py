@@ -13,14 +13,19 @@ from __future__ import annotations
 from contextlib import contextmanager
 from pathlib import Path
 import sqlite3
+import sys
 import threading
 from typing import Iterator
 import uuid
 
 
-RUTA_BD_POR_DEFECTO = (
-    Path(__file__).resolve().parents[2] / "data" / "restaurante.db"
-)
+def _ruta_bd_por_defecto() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent / "data" / "restaurante.db"
+    return Path(__file__).resolve().parents[2] / "data" / "restaurante.db"
+
+
+RUTA_BD_POR_DEFECTO = _ruta_bd_por_defecto()
 BUSY_TIMEOUT_MS_POR_DEFECTO = 5000
 TIMEOUT_CONEXION_SEGUNDOS = 5.0
 

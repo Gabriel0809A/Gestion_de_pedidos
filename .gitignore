@@ -1,5 +1,6 @@
 # Carpeta local de skills
 skills/
+test/
 
 # Python: bytecode y caché
 __pycache__/
@@ -23,6 +24,20 @@ build/
 dist/
 *.egg-info/
 .eggs/
+*.rar
+*.zip
+*.7z
+
+# Base de datos SQLite local y archivos temporales
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.db-journal
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.db-journal
 
 # Testing, linters y caché de herramientas
 .pytest_cache/

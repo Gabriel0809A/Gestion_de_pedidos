@@ -4,9 +4,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import sys
 
 
-RAIZ_PROYECTO = Path(__file__).resolve().parents[1]
+def _resolver_raiz_datos() -> Path:
+    """Retorna la carpeta base persistente (junto al .exe si está congelado)."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parents[1]
+
+
+RAIZ_PROYECTO = _resolver_raiz_datos()
 
 
 @dataclass(frozen=True)

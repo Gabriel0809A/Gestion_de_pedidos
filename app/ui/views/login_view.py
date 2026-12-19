@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+import sys
 import tkinter as tk
 from tkinter import ttk
 from typing import Any, Callable
@@ -32,7 +33,13 @@ except ImportError:
     _TIENE_CTK = False
 
 
-_RUTA_ASSETS = Path(__file__).resolve().parent.parent / "assets"
+def _resolver_ruta_assets() -> Path:
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS) / "app" / "ui" / "assets"  # type: ignore[attr-defined]
+    return Path(__file__).resolve().parent.parent / "assets"
+
+
+_RUTA_ASSETS = _resolver_ruta_assets()
 _IMG_ORIGINAL = _RUTA_ASSETS / "login_bg.jpg"
 _IMG_DIFUMINADA = _RUTA_ASSETS / "login_bg_blur.png"
 
